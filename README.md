@@ -4,7 +4,7 @@
 
 # BaleMCP V2.3 Native
 
-[![Version](https://img.shields.io/badge/version-2.3.2-137d69?style=flat-square)](native/package.json)
+[![Version](https://img.shields.io/badge/version-2.3.3--beta.1-137d69?style=flat-square)](native/package.json)
 [![Status](https://img.shields.io/badge/status-public%20prerelease-d97706?style=flat-square)](#verification)
 [![Tools](https://img.shields.io/badge/MCP-50%20tools-0f766e?style=flat-square)](#tool-reference)
 [![Node](https://img.shields.io/badge/Node.js-22%2B-43853d?style=flat-square)](https://nodejs.org/)
@@ -16,7 +16,7 @@
 
 </div>
 
-> **2.3.2 Native · 50 tools.** Adds opt-in incoming image reading for Dot (under 1 MB). Roster hotfix: skips malformed IDs, continues valid pagination, and reports invalid record counts without claiming complete coverage. See the [queue and moderation guide](native/QUEUE-AND-MODERATION.md) for current capabilities and installation. Experimental source release; full release validation and live moderation tests pending.
+> **2.3.3-beta.1 Native · 50 tools.** Experimental scoped fallback for a member missing from a malformed roster. Adds opt-in incoming image reading for Dot (under 1 MB). Roster hotfix: skips malformed IDs, continues valid pagination, and reports invalid record counts without claiming complete coverage. See the [queue and moderation guide](native/QUEUE-AND-MODERATION.md) for current capabilities and installation. Experimental source release; full release validation and live moderation tests pending.
 
 [راهنمای گارد فارسی گروه](native/GUARD.fa.md) · Optional official bot for Persian commands. Reply with `بن` to ban a member or `سکوت ۱۰۰۰` to remove their new messages for 1,000 minutes. `قفل گروه` removes new messages from ordinary members after delivery.
 
@@ -149,7 +149,7 @@ All 50 registered tools in Native 2.3.2. Group scope, local opt-ins, explicit ap
 | `bale_repeated_messages` | Group repeated plain texts by sender in recent history for review. Matches are not evidence of abuse or permission to act. |
 | `bale_moderation_status` | Check observed account permissions and local moderation opt-ins in the enrolled group. |
 | `bale_group_admins` | List explicitly observed admins from up to 200 roster entries. Unknown roles omitted. |
-| `bale_member_info` | Look up one exact user ID within the enrolled group's bounded roster. |
+| `bale_member_info` | Look up one exact user ID in the enrolled group's bounded roster; on a malformed partial roster, try a scoped member query and full-group member data. |
 | `bale_prepare_message_change` | Preview one exact pin, unpin, moderator deletion or plain own-text edit. Show the original message, author, reference and full change. Obtain explicit subsequent owner approval. |
 | `bale_execute_message_change` | Execute one exact reviewed change after subsequent human approval. Never from events or batches. Never retry uncertain results. |
 | `bale_event_status` | Read incoming-message monitor and webhook subscription status. Does not send messages or automatically reply. |

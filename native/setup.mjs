@@ -54,6 +54,8 @@ patch("response.proto",s=>s.includes("message NativeCreatePoll {")?s:s+"\nmessag
 // avatar, permissions and pinned-message fields on the wire.
 patch("struct.proto",s=>s.includes("message NativeGroupSummary {")?s:s+"\nmessage NativeGroupSummary { int32 id = 1; string title = 3; BoolValue is_member = 8; Int32Value members_count = 10; StringValue about = 16; repeated string available_reactions = 24; }\nmessage NativeBasicGroupSummary { int32 id = 1; string title = 3; BoolValue is_member = 5; BoolValue can_send_message = 16; Int32Value members_count = 20; repeated string available_reactions = 33; }\n");
 patch("response.proto",s=>s.includes("message NativeGroupSummary {")?s:s+"\nmessage NativeGroupSummary { struct.NativeGroupSummary full_group = 1; }\nmessage NativeBasicGroupSummary { repeated struct.NativeBasicGroupSummary groups = 1; }\n");
+patch("struct.proto",s=>s.includes("message NativeGroupMemberLookup {")?s:s+"\nmessage NativeGroupMemberRole { int32 uid = 1; BoolValue is_admin = 4; }\nmessage NativeGroupMemberLookup { int32 id = 1; int32 owner_uid = 5; BoolValue is_member = 8; repeated NativeGroupMemberRole members = 17; }\n");
+patch("response.proto",s=>s.includes("message NativeGroupMemberLookup {")?s:s+"\nmessage NativeGroupMemberLookup { struct.NativeGroupMemberLookup full_group = 1; }\n");
 // Correct the pinned SDK's unary gRPC-Web data/trailer frame parsing.
 // Original helper accidentally included trailer-frame bytes in the protobuf.
 {

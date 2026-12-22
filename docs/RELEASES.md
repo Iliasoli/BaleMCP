@@ -1,3 +1,9 @@
+# V2.3.3-beta.1 Native — alternate scoped member lookup
+
+Experimental fallback for malformed partial rosters. Exact UID and role verification remain required. Rebuild pinned SDK and test. All 50 tools and opt-in image support retained. Live fallback unverified.
+
+---
+
 # V2.3.2 Native — incoming image support (experimental)
 
 50 tools; optional image metadata events and bounded MCP image retrieval. Text automatic replies unchanged; no automatic replies to image events. Live file downloads and Dot vision not verified. Regression suite must be run on Altare.

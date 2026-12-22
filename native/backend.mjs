@@ -145,17 +145,51 @@ export class Backend{
   const names=neededRoles?new Map():await resolveObservedNames([],{},this.rpc.bind(this),[...members.keys()]);
   return {members:[...members.values()].map(m=>({...m,displayName:names.get(m.userId)??null})),returned:members.size,partial,endReason,pages,invalidRecords,source:"group_member_list"};
  }
+ // Only for a missing exact UID in an already-authorized partial roster.
+ async lookupMissingMember(g,userId){
+  requireThat(g.id===this.policy.groupId,"GROUP_NOT_APPROVED");
+  const uid=id(userId),matches=[];
+  const collect=(rows,source)=>{
+   if(!Array.isArray(rows)||rows.length>1000)return;
+   for(const row of rows){
+    if(String(row?.uid)!==uid)continue;
+    const w=row.is_admin;
+    const isAdmin=typeof w?.value==="boolean"?w.value:(w&&typeof w==="object"&&!Array.isArray(w)&&Object.keys(w).length===0?false:null);
+    matches.push({userId:uid,displayName:null,isAdmin,source});
+   }
+  };
+  const group={group_id:Number(g.id),access_hash:g.accessHash};
+  try{
+   const x=await this.rpc("bale.groups.v1.Groups","LoadMembers","LoadMembers","LoadMembers",{group,limit:50,condition:{query:uid}});
+   collect(x?.members,"member_query");
+  }catch{}
+  try{
+   const x=await this.rpc("bale.groups.v1.Groups","GetFullGroup","GetFullGroup","NativeGroupMemberLookup",{peer:group});
+   const f=x?.full_group;
+   if(f&&String(f.id)===g.id&&f.is_member?.value!==false){
+    if(String(f.owner_uid)===uid)matches.push({userId:uid,displayName:null,isAdmin:true,source:"full_group_owner"});
+    collect(f.members,"full_group_members");
+   }
+  }catch{}
+  // Any explicitly observed admin wins; ambiguous roles never authorize a kick.
+  if(matches.some(m=>m.isAdmin===true))return matches.find(m=>m.isAdmin===true);
+  if(matches.some(m=>m.isAdmin===null))return matches.find(m=>m.isAdmin===null);
+  const target=matches.find(m=>m.isAdmin===false);
+  if(!target)return null;
+  try{const names=await resolveObservedNames([],{users:[]},this.rpc.bind(this),[uid]);target.displayName=names.get(uid)??null;}catch{}
+  return target;
+ }
  async removalTarget(g,userId){
   requireThat(g.id===this.policy.groupId,"GROUP_NOT_APPROVED");
   const uid=id(userId);requireThat(uid!==this.policy.owner,"CANNOT_REMOVE_SELF");
   const roster=await this.groupMembers(g,200,true);
   const self=roster.members.find(m=>m.userId===this.policy.owner);
   requireThat(self&&(self.canKick===true||(self.isAdmin===true&&self.canKick!==false)),"KICK_PERMISSION_UNVERIFIED");
-  const target=roster.members.find(m=>m.userId===uid);
+  const target=roster.members.find(m=>m.userId===uid)??(roster.partial&&roster.invalidRecords>0?await this.lookupMissingMember(g,uid):null);
   requireThat(target,"MEMBER_NOT_VERIFIED");
   requireThat(target.isAdmin===true||target.isAdmin===false,"MEMBER_ROLE_UNVERIFIED");
   requireThat(target.isAdmin===false,"PROTECTED_ADMIN_TARGET");
-  return {userId:uid,displayName:target.displayName??null,isAdmin:target.isAdmin??null};
+  return {userId:uid,displayName:target.displayName??null,isAdmin:target.isAdmin??null,...(target.source?{source:target.source}:{})};
  }
  async removeMember(g,userId,authorize=()=>{}){
   const target=await this.removalTarget(g,userId);
@@ -166,7 +200,7 @@ export class Backend{
    await this.rpc("bale.groups.v1.Groups","KickUser","KickUser","DefaultResponse",{group_peer:{group_id:Number(g.id),access_hash:g.accessHash},user:{uid:Number(target.userId),access_hash:"1"},rid,optimizations:[]});
    stage="roster_verification";
    const roster=await this.groupMembers(g,200);
-   if(roster.members.some(m=>m.userId===target.userId))return {status:"delivery_unknown",userId:target.userId,diagnostics:{stage,error:"MEMBER_STILL_OBSERVED"}};
+   if(roster.members.some(m=>m.userId===target.userId)||(roster.partial&&target.source&&await this.lookupMissingMember(g,target.userId)))return {status:"delivery_unknown",userId:target.userId,diagnostics:{stage,error:"MEMBER_STILL_OBSERVED"}};
    return {status:roster.partial?"removal_acknowledged":"removal_verified",userId:target.userId,verification:roster.partial?"absent_from_partial_roster":"absent_from_returned_complete_roster"};
   }catch(e){return {status:"delivery_unknown",userId:target.userId,diagnostics:{stage,error:e instanceof SafeError?e.code:"UNCLASSIFIED_NATIVE_ERROR"}};}
  }
