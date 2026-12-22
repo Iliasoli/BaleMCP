@@ -1,7 +1,7 @@
 import {randomBytes} from "node:crypto";
 import {pollTarget,pollMetadata,createPayload,aggregateResult,pollMessagePayload,verifiedPollMessage,exactPollId} from "./poll.mjs";
-import {resolveObservedNames,contentMetadata,searchRows,activity} from "./enrichment.mjs";
-import {SafeError,requireThat,groupCandidates,requireGroup,requireOwner,refOf,parseRef,long,timestamp,messageText,exactQuote,verifiedSend,verifiedReaction} from "./policy.mjs";
+import {observedIds,resolveObservedNames,contentMetadata,searchRows,activity} from "./enrichment.mjs";
+import {SafeError,requireThat,id,groupCandidates,requireGroup,requireOwner,refOf,parseRef,long,timestamp,messageText,exactQuote,verifiedSend,verifiedReaction} from "./policy.mjs";
 const messaging="bale.messaging.v2.Messaging", abacus="bale.abacus.v1.Abacus";
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function timeout(p,ms){let timer;try{return await Promise.race([p,new Promise((_,rej)=>{timer=setTimeout(()=>rej(new SafeError("CONNECTION_TIMEOUT")),ms);})]);}finally{clearTimeout(timer);}}
@@ -71,7 +71,7 @@ export class Backend{
   if(selected.length===limit)nextBefore=Number(selected.at(-1).date);
   return {rows:selected,names,nextBefore,endReason,partial:true};
  }
- present(row,names){return {messageRef:refOf(row),date:new Date(timestamp(row.date)).toISOString(),senderName:names.get(String(row.sender_uid))??null,outgoing:String(row.sender_uid)===this.policy.owner,text:messageText(row),content:contentMetadata(row)};}
+ present(row,names){return {messageRef:refOf(row),date:new Date(timestamp(row.date)).toISOString(),senderId:observedIds([row]).values().next().value??null,senderName:names.get(String(row.sender_uid))??null,outgoing:String(row.sender_uid)===this.policy.owner,text:messageText(row),content:contentMetadata(row)};}
  async target(g,messageRef){
   const r=parseRef(messageRef), batch=await this.page(g,r.date+1,40);
   const row=batch.rows.find(x=>{try{return refOf(x)===r.rid+"|"+r.date;}catch{return false;}});
@@ -101,6 +101,36 @@ export class Backend{
    if(v!==undefined&&/^\d+$/.test(String(v)))views=String(v);
   }catch{}
   return {message:this.present(t.row,names),reactions,viewCount:views,readerIdentities:null,replies:recent.rows.filter(row=>exactQuote(row,t.ref,g.id)).map(row=>this.present(row,names)),replyCoverage:"latest up to 200 messages; partial"};
+ }
+ async groupMembers(g,limit=100){
+  requireThat(g.id===this.policy.groupId,"GROUP_NOT_APPROVED");
+  requireThat(Number.isInteger(limit)&&limit>=1&&limit<=200,"INVALID_LIMIT");
+  const members=new Map(),cursors=new Set();let cursor=null,partial=true,endReason="page_budget",pages=0;
+  for(let page=0;page<8&&members.size<limit;page++){
+   const take=Math.min(50,limit-members.size);
+   const payload={group:{group_id:Number(g.id),access_hash:g.accessHash},limit:take,...(cursor===null?{}:{next:{value:cursor}})};
+   let r;try{r=await this.rpc("bale.groups.v1.Groups","LoadMembers","LoadMembers","LoadMembers",payload);}
+   catch(e){if(!pages)throw e;endReason="member_page_failed";break;}
+   pages++;
+   requireThat(r&&typeof r==="object"&&(r.members===undefined||Array.isArray(r.members)),"UNEXPECTED_MEMBERS");
+   let invalid=false,truncated=false;
+   for(const row of r.members??[]){let uid;try{uid=id(row.uid);}catch{invalid=true;continue;}
+    if(members.has(uid))continue;
+    if(members.size>=limit){truncated=true;break;}
+    members.set(uid,{userId:uid});
+   }
+   if(invalid){endReason="invalid_member_record";break;}
+   if(truncated){endReason="limit";break;}
+   const next=r.next;
+   if(next===undefined||next===null||next.length===0){partial=false;endReason="end_of_list";break;}
+   if(members.size>=limit){endReason="limit";break;}
+   // Pinned SDK decodes bytes as Buffer and accepts a string cursor.
+   let value;try{if(!(next instanceof Uint8Array)||next.length>1024)throw Error();value=new TextDecoder("utf-8",{fatal:true}).decode(next);if(!value||!Buffer.from(value,"utf8").equals(Buffer.from(next)))throw Error();}catch{endReason="unsupported_cursor";break;}
+   if(cursors.has(value)){endReason="pagination_stalled";break;}
+   cursors.add(value);cursor=value;
+  }
+  const names=await resolveObservedNames([],{},this.rpc.bind(this),[...members.keys()]);
+  return {members:[...members.values()].map(m=>({...m,displayName:names.get(m.userId)??null})),returned:members.size,partial,endReason,pages,source:"group_member_list"};
  }
  async groupInfo(g){
   // The dialog allowlist remains the source of authorization. Never accept
