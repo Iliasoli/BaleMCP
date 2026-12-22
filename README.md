@@ -16,7 +16,7 @@
 
 </div>
 
-> **Development branch · 2.2.0-beta.3** · 45 tools. [Queue controls, bulk cleanup, message moderation and faster pacing](native/QUEUE-AND-MODERATION.md) are available in this checkout. The release badges and tagged installer below describe 2.1. Live native write validation is pending.
+> **Development branch · 2.2.0-beta.4** · 48 tools. [Poll-based range deletion, queue controls, message moderation and faster pacing](native/QUEUE-AND-MODERATION.md) are available in this checkout. The release badges and tagged installer below describe 2.1. Live native write validation is pending.
 
 > [!IMPORTANT]
 > V2.1 is an experimental source release, consolidating the live-tested V2.1 beta development line. Webhook delivery, automatic replies, latency diagnostics and member ID retrieval have been observed on Altare. Native mention metadata and client notifications require live validation. Host approvals and local group scope remain enforced.

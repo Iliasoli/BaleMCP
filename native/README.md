@@ -1,6 +1,6 @@
 # BaleMCP V2 Native Ultimate — deployment and operations
 
-For **2.2.0-beta.3** on this branch, follow the [queue and moderation guide](QUEUE-AND-MODERATION.md). It supersedes the earlier beta limits below. Checking out an older release tag removes the new tools.
+For **2.2.0-beta.4** on this branch, follow the [queue and moderation guide](QUEUE-AND-MODERATION.md). It supersedes the earlier beta limits below. Checking out an older release tag removes the new tools.
 
 The installation examples below apply to the experimental V2.0.0 release. Start read-only and enable only capabilities you need. See the [root README](../README.md) for verified features and limits.
 

@@ -103,11 +103,11 @@ export class Backend{
   }catch{}
   return {message:this.present(t.row,names),reactions,viewCount:views,readerIdentities:null,replies:recent.rows.filter(row=>exactQuote(row,t.ref,g.id)).map(row=>this.present(row,names)),replyCoverage:"latest up to 200 messages; partial"};
  }
- async groupMembers(g,limit=100,moderation=false){
+ async groupMembers(g,limit=100,moderation=false,neededRoles=null){
   requireThat(g.id===this.policy.groupId,"GROUP_NOT_APPROVED");
-  requireThat(Number.isInteger(limit)&&limit>=1&&limit<=200,"INVALID_LIMIT");
+  requireThat(Number.isInteger(limit)&&limit>=1&&limit<=(neededRoles?1000:200),"INVALID_LIMIT");
   const members=new Map(),cursors=new Set();let cursor=null,partial=true,endReason="page_budget",pages=0;
-  for(let page=0;page<8&&members.size<limit;page++){
+  for(let page=0;page<(neededRoles?24:8)&&members.size<limit;page++){
    const take=Math.min(50,limit-members.size);
    const payload={group:{group_id:Number(g.id),access_hash:g.accessHash},limit:take,...(cursor===null?{}:{next:{value:cursor}})};
    let r;try{r=await this.rpc("bale.groups.v1.Groups","LoadMembers","LoadMembers","LoadMembers",payload);}
@@ -134,6 +134,7 @@ export class Backend{
    }
    if(invalid){endReason="invalid_member_record";break;}
    if(truncated){endReason="limit";break;}
+   if(neededRoles&&[...neededRoles].every(uid=>members.has(uid))){endReason="roles_observed";break;}
    const next=r.next;
    if(next===undefined||next===null||next.length===0){partial=false;endReason="end_of_list";break;}
    if(members.size>=limit){endReason="limit";break;}
@@ -142,7 +143,7 @@ export class Backend{
    if(cursors.has(value)){endReason="pagination_stalled";break;}
    cursors.add(value);cursor=value;
   }
-  const names=await resolveObservedNames([],{},this.rpc.bind(this),[...members.keys()]);
+  const names=neededRoles?new Map():await resolveObservedNames([],{},this.rpc.bind(this),[...members.keys()]);
   return {members:[...members.values()].map(m=>({...m,displayName:names.get(m.userId)??null})),returned:members.size,partial,endReason,pages,source:"group_member_list"};
  }
  async removalTarget(g,userId){

@@ -1,6 +1,6 @@
-# BaleMCP Native 2.2.0-beta.3
+# BaleMCP Native 2.2.0-beta.4
 
-The native server exposes 45 tools in one locally enrolled group. This beta adds 13 tools. Live Bale writes still need validation in a consenting test group.
+The native server exposes 48 tools in one locally enrolled group. This beta adds three range deletion tools to beta 3. Live Bale writes still need validation in a consenting test group.
 
 ## Enable only the features you need
 
@@ -16,6 +16,29 @@ Use the beta checkout and run commands from `native/`. For a fresh install, foll
 | `node server.mjs --enable-moderation` | Allow individual member removal. In combination with message tools, allow moderator deletion and pin changes |
 
 Read each terminal prompt before confirming. To revoke access use `--disable-queue`, `--disable-message-tools`, `--disable-moderation` or `--disable-send`. Disabling send clears all these permissions and resets pacing. Restart the server and reconnect the MCP client to refresh the catalog. For HTTP installations run `node http-smoke.mjs` against your local server to check authentication and tool discovery.
+
+## Delete messages after a poll
+
+Use this mode to keep a poll and remove up to 300 later messages from the enrolled group, including messages sent by other members. The group must grant your account permission to delete their messages. The server requires separate local approval to enable this feature even if ordinary queue and moderation tools were already enabled.
+
+1. With the server stopped, enable send, queue, message tools and moderation as described above. Run `node server.mjs --enable-range-delete` and enter `ENABLE RANGE DELETE`. Restart and refresh tool discovery. Check `bale_write_status.rangeDelete`. To revoke this feature use `--disable-range-delete`. Disabling any prerequisite also revokes it.
+2. Locate the poll with `bale_filter_messages` using `kind: "poll"` and `limit: 200`. If needed, use the returned `nextBefore` as `before` for the next scan. Verify the poll question, time and author. Any exact message can serve as the starting boundary.
+3. Call `bale_prepare_delete_range` with the enrolled alias and the poll's `messageRef` as `afterRef`. The start stays in the chat. Omit `throughRef` to freeze the latest visible message at preview time. Supply it to include that exact end message and keep everything newer. For example, these arguments keep the poll and delete through a specified reply.
+
+```json
+{
+  "alias": "school",
+  "afterRef": "812|1750000000000",
+  "throughRef": "913|1750000010000",
+  "intervalSeconds": 30
+}
+```
+
+4. Review the preserved message, first and last targets, author counts, number of other members' messages, interval and minimum duration. Previews contain short excerpts in newest-first order. To inspect later pages, call `bale_delete_range_preview` with the alias, `draftId` and the previous `nextOffset` as `offset`. The frozen draft expires after 15 minutes. A preview never deletes anything.
+5. Obtain explicit owner approval for that exact range. Call `bale_start_delete_range` with alias, `draftId`, `confirm: true` and all five fields from the returned `action` at the top level. These are `afterRef`, `throughRef`, `count`, `intervalSeconds` and `selectionId`. The server consumes the draft once. Future arrivals stay outside the job.
+6. Monitor with `bale_queue_status` or use the existing pause, resume and cancel tools. The job deletes newest first, one request per message. It shares the single queue slot and expires four hours after starting, including time paused. Its interval defaults to your configured minimum and can be set up to 30 seconds. At 30 seconds, 300 deletions take at least 2 hours 29 minutes 30 seconds plus verification time.
+
+The selector uses visible Bale history. Missing or ambiguous boundaries, stalled pagination and ranges over 300 are rejected. Choose a narrower end if needed. The server checks delete rights and non-admin roles for other senders using up to 1,000 roster entries, then rechecks each target before writing. Unknown roles or protected authors block the range. A missing or changed message, revoked permission or uncertain write stops the job. Completed deletions cannot be rolled back. Check history before preparing another range. Never start a range job from an event or a group message.
 
 ## Clean up your messages
 
@@ -47,7 +70,7 @@ For mixed plans use `bale_prepare_queue` with a `batch` containing an ordered `i
 - `bale_group_admins`, `bale_member_info` (exact `userId`) and `bale_moderation_status` report observed roles and account permissions. Each reads at most 200 members. Missing members and unknown roles do not establish absence or permission.
 - Call `bale_prepare_message_change` with alias and an `action` such as `{"kind":"pin","messageRef":"812|1750000000000"}`. Other kinds are `unpin`, `delete` and `edit`. An edit additionally requires `text` and is limited to your own plain text without native mentions. Pin operations require an observed pin right. A moderator delete requires an observed delete right and a verified non-admin sender other than yourself.
 - Show the original message, author, exact reference and change. After subsequent explicit approval for that single change, call `bale_execute_message_change` with alias, `draftId`, the returned `action` as `approvedAction`, and `confirm: true`. The server rechecks permissions and compares the reviewed message snapshot. Unpin acknowledgment reflects bounded observation. Member removal retains its [separate single-member flow](README.md#v22-beta-2--member-removal) and rejects unknown target roles.
-- No automatic moderation, wildcard targets, queued member removal or queued deletion of other people's messages. All host approvals remain required.
+- No automatic moderation, wildcard targets, queued member removal or deletion of other people's messages in ordinary batches. Only separately approved range jobs support group cleanup. All host approvals remain required.
 
 ## Timing and sources
 

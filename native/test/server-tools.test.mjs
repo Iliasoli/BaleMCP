@@ -17,7 +17,7 @@ test("stdio catalog and approval lifecycle with isolated state and simulated Bal
  mkdirSync(dir,{mode:0o700});
  const alias="school",owner="10";
  writeFileSync(state,JSON.stringify({v:1,journal:[],session:{owner,token:"fake.fake.fake"},
-  policy:{owner,alias,groupId:"100",send:true,swa:false,queue:true,moderation:true,messageTools:true,writeSeconds:5}}),{mode:0o600});
+  policy:{owner,alias,groupId:"100",send:true,swa:false,queue:true,moderation:true,messageTools:true,rangeDelete:true,writeSeconds:5}}),{mode:0o600});
  const preload=join(home,"fixture.mjs");
  writeFileSync(preload,`
   import {Backend} from "${new URL("../backend.mjs",import.meta.url).href}";
@@ -30,7 +30,7 @@ test("stdio catalog and approval lifecycle with isolated state and simulated Bal
     row.message.text_message.text="changed";
     changed=true;
    }
-   return {rows:[row],names:new Map()};
+   return {rows:[row,{rid:"8",date:1000,sender_uid:10,message:{poll_message:{question:"poll"}}}],names:new Map()};
   };
   Backend.prototype.rpc=async(s,m,q,r,p)=>{
    if(m!=="UpdateMessage")throw Error("unexpected operation");
@@ -41,7 +41,7 @@ test("stdio catalog and approval lifecycle with isolated state and simulated Bal
   args:["--import",preload,fileURLToPath(new URL("../server.mjs",import.meta.url))],
   env:{HOME:home,USERPROFILE:home}}));
  const {tools}=await client.listTools();
- assert.equal(new Set(tools.map(t=>t.name)).size,45);
+ assert.equal(new Set(tools.map(t=>t.name)).size,48);
  assert.equal(tools.find(t=>t.name==="bale_prepare_bulk_delete").inputSchema.properties.intervalSeconds.minimum,5);
  async function call(name,args={}){
   const result=await client.callTool({name:"bale_"+name,arguments:{alias,...args}});
@@ -77,6 +77,17 @@ test("stdio catalog and approval lifecycle with isolated state and simulated Bal
  const stale=await call("prepare_message_change",{action:{...action,text:"other"}});
  assert.equal((await call("execute_message_change",request)).status,"edit_verified");
  assert.equal((await call("execute_message_change",{draftId:stale.draftId,approvedAction:stale.action,confirm:true})).error,"MESSAGE_CHANGED");
+ const range=await call("prepare_delete_range",{afterRef:"8|1000"});
+ assert.equal(range.action.count,1);
+ const approval={draftId:range.draftId,...range.action,confirm:true};
+ assert.equal((await call("delete_range_preview",{draftId:range.draftId})).messages[0].messageRef,"1|1001");
+ for(const edit of [{count:2},{throughRef:"2|1002"},{afterRef:"9|1000"},{intervalSeconds:10},{selectionId:"a".repeat(64)}]){
+  assert.equal((await call("start_delete_range",{...approval,...edit})).error,"DRAFT_MISMATCH_OR_EXPIRED");
+ }
+ const started=await call("start_delete_range",approval);
+ assert.equal(started.rangeDelete,true);
+ assert.equal((await call("cancel_queue",{queueId:started.queueId})).status,"cancelled");
+ assert.equal((await call("start_delete_range",approval)).error,"DRAFT_MISMATCH_OR_EXPIRED");
  const discarded=await call("prepare_bulk_delete",bulk);
  assert.equal((await call("discard_draft",{draftId:discarded.draftId})).discarded,true);
  assert.equal(JSON.parse(readFileSync(state,"utf8")).journal.length,1);
