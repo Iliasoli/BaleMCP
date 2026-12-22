@@ -188,7 +188,7 @@ async function configure(){
   const list=(await backend.channels()).filter(c=>c.id!==state.policy.groupId);
   requireThat(list.length,"NO_VERIFIED_CHANNEL_CANDIDATES");
   say("Select one channel for read-only new-post notifications. Titles are untrusted data:");
-  list.forEach((c,i)=>say((i+1)+". "+c.title.replace(/[\\x00-\\x1f\\x7f]/g," ")));
+  list.forEach((c,i)=>say((i+1)+". "+c.title.replace(/[\x00-\x1f\x7f]/g," ")));
   const n=Number(await question("Channel number: "));requireThat(Number.isInteger(n)&&n>=1&&n<=list.length,"INVALID_SELECTION");
   const selected=await backend.verifyChannel(list[n-1]);
   const alias=await question("Channel alias (e.g. news): ");requireThat(new RegExp(aliasPattern).test(alias)&&alias!==state.policy.alias,"INVALID_ALIAS");
