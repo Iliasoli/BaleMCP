@@ -13,3 +13,7 @@ This is a private test, not a public plugin submission. No new API key is requir
 Rollback: stop the HTTP tunnel session and the HTTP server; use the original stdio launcher `bash linux/start.sh` with the desired existing branch. Disable outgoing webhooks locally using `node server.mjs --disable-event-webhooks` while stopped. No deployment or real callback delivery is claimed until tested.
 
 Official references: https://developers.openai.com/plugins/build/mcp-events ; https://developers.openai.com/api/docs/guides/secure-mcp-tunnels ; https://github.com/openai/tunnel-client/blob/v0.0.23/docs/configuration.md .
+
+## Beta 2 diagnostics
+
+After a subscription attempt, inspect `bale_event_status.webhooks.lastSubscription` or `tmux capture-pane -pt balemcp-http -S -80`. REQUEST without acceptance or rejection indicates unfinished processing; no REQUEST indicates no observed subscription invocation. A categorized failure and numeric HTTP status are exposed, never callback path, body, signature, signing secret or message text. These diagnostics are in memory. Existing authorization and allowlist are unchanged. Expected 83 tests. No root cause claimed until retry. Do not retry repeatedly or enable polling as a substitute.

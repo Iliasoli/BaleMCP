@@ -48,7 +48,7 @@ export async function postPinned(url,headers,body,host){
  const signal=AbortSignal.timeout(10000);
  let addresses;
  try{addresses=await Promise.race([lookup(u.hostname,{all:true,family:4}),new Promise((_,reject)=>{signal.addEventListener("abort",()=>reject(callbackError("timeout")),{once:true});})]);}
- catch{throw callbackError("dns_failed");}
+ catch{throw callbackError(signal.aborted?"timeout":"dns_failed");}
  if(!addresses.length||addresses.some(x=>!publicIPv4(x.address)))throw callbackError("address_not_public");
  // Connect to the checked numeric address, retain DNS name for TLS and Host.
  const address=addresses[0].address;
@@ -59,14 +59,14 @@ export async function postPinned(url,headers,body,host){
    res.on("error",()=>reject(callbackError("network_error")));
    res.on("end",()=>resolve({status:res.statusCode,body:Buffer.concat(chunks).toString("utf8")}));
   });
-  req.on("error",()=>reject(callbackError(signal.aborted?"timeout":"network_error")));req.end(body);
+  req.on("error",e=>{const code=e?.code;const safe=["ECONNREFUSED","ECONNRESET","ENETUNREACH","EHOSTUNREACH","ETIMEDOUT","CERT_HAS_EXPIRED","ERR_TLS_CERT_ALTNAME_INVALID","UNABLE_TO_VERIFY_LEAF_SIGNATURE","SELF_SIGNED_CERT_IN_CHAIN","DEPTH_ZERO_SELF_SIGNED_CERT"];reject(callbackError(signal.aborted?"timeout":safe.includes(code)?code.toLowerCase():"network_error"));});req.end(body);
  });
 }
 const success=r=>r.status>=200&&r.status<300;
 const safeEqual=(a,b)=>typeof a==="string"&&typeof b==="string"&&Buffer.byteLength(a)===Buffer.byteLength(b)&&timingSafeEqual(Buffer.from(a),Buffer.from(b));
 export class WebhookEvents{
  constructor({policy,principal,subscriptions=[],persist=()=>{},now=Date.now,post=postPinned,random=()=>randomBytes(24).toString("hex")}){
-  this.policy=policy;this.principal=principal;this.persist=persist;this.now=now;this.post=post;this.random=random;this.queue=[];this.delivered=0;this.failed=0;this.dropped=0;this.lastError=null;
+  this.policy=policy;this.principal=principal;this.persist=persist;this.now=now;this.post=post;this.random=random;this.queue=[];this.delivered=0;this.failed=0;this.dropped=0;this.lastError=null;this.subscriptionAttempts=0;this.lastSubscription=null;
   this.subs=new Map();
   for(const x of subscriptions.slice(0,MAX)){try{if(x.principal!==principal||x.alias!==policy.alias||x.expires<=now()||!policy.eventCallbackHost)continue;callbackUrl(x.url,policy.eventCallbackHost);keyOf(x.secret);if(x.previousSecret)keyOf(x.previousSecret);if(!/^sub_[a-f0-9]{64}$/.test(x.id)||!Number.isFinite(x.expires)||!Number.isFinite(x.verifiedAt)||!Number.isFinite(x.createdAt))continue;this.subs.set(x.id,x);}catch{}}
  }
@@ -81,6 +81,11 @@ export class WebhookEvents{
   return {id,url};
  }
  async subscribe(p){
+  this.subscriptionAttempts++;this.lastSubscription={stage:"validate",outcome:"pending",httpStatus:null,reason:null,at:new Date(this.now()).toISOString()};
+  try{const result=await this.subscribeInternal(p);this.lastSubscription={...this.lastSubscription,stage:"complete",outcome:"accepted"};return result;}
+  catch(e){this.lastSubscription={...this.lastSubscription,outcome:"rejected",reason:e instanceof EventError?e.reason:"internal_error"};throw e;}
+ }
+ async subscribeInternal(p){
   if(!this.policy.eventMonitor||!this.policy.eventCallbackHost)throw callbackError("local_opt_in_required");
   this.prune();const {id,url}=this.identity(p,true);keyOf(p.delivery.secret);
   if(p.cursor!==undefined&&p.cursor!==null)throw invalid();
@@ -90,13 +95,16 @@ export class WebhookEvents{
   const sub={id,url,secret,alias:this.policy.alias,principal:this.principal,createdAt:old?.createdAt??now,expires:now+Math.min(p.ttlMs??DAY,DAY),verifiedAt:old?.verifiedAt??0};
   if(!old||old.secret!==secret||now-old.verifiedAt>600000){
    const challenge=this.random(),body=JSON.stringify({type:"verification",challenge}),wid="msg_verification_"+this.random();
+   this.lastSubscription.stage="verify_callback";
    let response;try{response=await this.post(url,signedHeaders(sub,wid,body,now),body,this.policy.eventCallbackHost);}catch(e){throw e instanceof EventError?e:callbackError("network_error");}
+   this.lastSubscription.httpStatus=Number.isInteger(response.status)?response.status:null;
    let echoed;try{echoed=JSON.parse(response.body).challenge;}catch{}
    if(!success(response)||!safeEqual(echoed,challenge))throw callbackError("challenge_failed");
    sub.verifiedAt=this.now();
   }
   if(old&&old.secret!==secret){sub.previousSecret=old.secret;sub.previousUntil=this.now()+ROTATE;}else if(old?.previousSecret&&old.previousUntil>now){sub.previousSecret=old.previousSecret;sub.previousUntil=old.previousUntil;}
-  this.subs.set(id,sub);this.save();
+  this.lastSubscription.stage="persist";
+  this.subs.set(id,sub);try{this.save();}catch(e){if(old)this.subs.set(id,old);else this.subs.delete(id);throw e;}
   return {id,refreshBefore:new Date(sub.expires).toISOString(),cursor:null,truncated:false};
  }
  unsubscribe(p){const {id}=this.identity(p,false);this.subs.delete(id);this.queue=this.queue.filter(x=>x.id!==id);this.save();return {};}
@@ -123,6 +131,6 @@ export class WebhookEvents{
   q.attempt++;if((status===0||status===429||status>=500)&&q.attempt<3){q.next=this.now()+2000*2**q.attempt;return;}
   this.queue.splice(index,1);this.failed++;this.lastError=status?"http_"+status:this.lastError;
  }
- status(){this.prune();return {subscriptions:this.subs.size,queued:this.queue.length,delivered:this.delivered,failed:this.failed,dropped:this.dropped,lastError:this.lastError,callbackHostConfigured:!!this.policy.eventCallbackHost};}
+ status(){this.prune();return {subscriptions:this.subs.size,queued:this.queue.length,delivered:this.delivered,failed:this.failed,dropped:this.dropped,lastError:this.lastError,callbackHostConfigured:!!this.policy.eventCallbackHost,subscriptionAttempts:this.subscriptionAttempts,lastSubscription:this.lastSubscription};}
  clearQueue(){this.queue=[];}
 }
