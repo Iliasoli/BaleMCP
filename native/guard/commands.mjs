@@ -1,5 +1,10 @@
+import {parseMention,planMention} from "./mentions.mjs";
 // Fixed Persian grammar. No command is inferred from arbitrary group text.
 export const help=[
+ "منشن — روی پیام مستقیم عضو ریپلای کن",
+ "منشن ۱۲۳۴۵ — با شناسهٔ عددی عضو",
+ "ثبت نام علی — روی پیام عضو، سپس منشن علی در پیام مستقل",
+ "حذف نام علی — پاک کردن نام مستعار",
  "قفل گروه — حذف پیام‌های جدید اعضای عادی تا زمان باز شدن",
  "باز کردن گروه یا باز گروه — پایان قفل",
  "بن — در پاسخ به پیام عضو، مسدود کردن او در بله",
@@ -20,6 +25,8 @@ export function parseCommand(raw){
  const text=raw.trim().replace(/ك/g,"ک").replace(/ي/g,"ی").replace(/[ \t\u200c]+/gu," ")
   .replace(/[۰-۹٠-٩]/gu,c=>String(c.charCodeAt(0)&15));
  if(commands.has(text))return {kind:commands.get(text)};
+ const mention=parseMention(text);
+ if(mention)return mention;
  const match=/^سکوت (هزار|[1-9][0-9]{0,4})$/u.exec(text);
  if(!match)return null;
  const minutes=match[1]==="هزار"?1000:Number(match[1]);
@@ -61,6 +68,11 @@ export async function plan({groupId,botId,admins,member,started},state,update,no
   return {method:"deleteMessage",args:{message_id:m.message_id}};
  }
  const {kind,minutes}=command;
+ if(["mentionReply","mentionName","mentionId","saveName","forgetName"].includes(kind)){
+  const source=m.reply_to_message;
+  const reply=inGroup(source,groupId)&&direct(source)&&!forwarded(source)?source:null;
+  return planMention(command,state,m,reply,botId,member);
+ }
  if(kind==="help")return {reply:help};
  if(kind==="status")return {reply:"قفل گروه "+(state.lockedAt===null?"خاموش":"روشن")+" است. تعداد سکوت‌های فعال "+Object.keys(state.mutes).length};
  const right=kind==="ban"?"can_restrict_members":"can_delete_messages";

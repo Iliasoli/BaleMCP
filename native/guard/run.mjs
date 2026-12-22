@@ -21,7 +21,7 @@ async function run(){
  const store=openStorage(join(homedir(),".balemcp-guard"),context.botId,context.groupId);
  process.once("exit",store.close);
  if(option==="--clear-rules"){
-  store.save({...emptyState(),offset:store.state.offset});
+  store.save({...store.state,...emptyState(),offset:store.state.offset});
   console.log("Local locks and mutes cleared. Bale bans are unchanged.");
   return;
  }

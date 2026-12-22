@@ -24,8 +24,10 @@ test("stdio catalog and approval lifecycle with isolated state and simulated Bal
   const row={rid:"1",date:1001,sender_uid:10,message:{text_message:{text:"test"}}};
   Backend.prototype.open=async()=>{throw Error("transport disabled");};
   Backend.prototype.group=async()=>({id:"100",accessHash:"7"});
+  Backend.prototype.groupMembers=async()=>({members:[{userId:"20",displayName:null},{userId:"21",displayName:null}],partial:true});
   let changed=false;
   Backend.prototype.page=async(g,date,n,names)=>{
+   if(date===2001)return {rows:[{rid:"20",date:2000,sender_uid:20,message:{text_message:{text:names?"original":"edited"}}}],names:new Map()};
    if(names===false&&!changed){
     row.message.text_message.text="changed";
     changed=true;
@@ -51,6 +53,13 @@ test("stdio catalog and approval lifecycle with isolated state and simulated Bal
  assert.match(JSON.parse(guide.content[0].text).help,/قفل گروه/);
  assert.equal((await call("write_status")).minIntervalSeconds,5);
  assert.equal((await call("write_status",{alias:"wrong"})).error,"GROUP_NOT_APPROVED");
+ const source={messageRef:"20|2000",text:"سلام"};
+ const mention=await call("prepare_mentions",source);
+ assert.deepEqual(mention.action.userIds,["20"]);
+ assert.equal(mention.target.source.senderName,null);
+ assert.equal(mention.action.scope,"selected");
+ assert.equal((await call("prepare_mentions",{...source,userIds:["21"]})).error,"AMBIGUOUS_MENTION_TARGET");
+ assert.equal((await call("send_mentions",{draftId:mention.draftId,approvedAction:mention.action,confirm:true})).error,"MENTION_SOURCE_CHANGED");
  const bulk={messageRefs:["1|1001"],intervalSeconds:5,delaySeconds:120};
  const draft=await call("prepare_bulk_delete",bulk);
  assert.equal(draft.target.deletionTargets[0].text,"test");

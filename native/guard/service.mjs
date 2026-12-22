@@ -51,5 +51,8 @@ export async function handle(context,state,update,now,save,api){
   const ok=await api(action.method,{chat_id,...action.args});
   if(ok!==true)throw Error("WRITE_UNCONFIRMED");
  }
- if(action.reply)await api("sendMessage",{chat_id,text:action.reply});
+ if(action.reply)await api("sendMessage",{chat_id,text:action.reply,
+  ...(action.replyTo?{reply_to_message_id:action.replyTo}:{}),
+  ...(Number.isSafeInteger(update.message.message_thread_id)?{message_thread_id:update.message.message_thread_id}:{})
+ });
 }

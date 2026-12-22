@@ -1,12 +1,14 @@
 # BaleMCP V2 Native Ultimate — deployment and operations
 
-For **2.2.0-beta.5** on this branch, follow the [queue and moderation guide](QUEUE-AND-MODERATION.md). It supersedes the earlier beta limits below. Checking out an older release tag removes the new tools.
+For **2.2.0-beta.6** on this branch, follow the [queue and moderation guide](QUEUE-AND-MODERATION.md). It supersedes the earlier beta limits below. Checking out an older release tag removes the new tools.
 
 The installation examples below apply to the experimental V2.0.0 release. Start read-only and enable only capabilities you need. See the [root README](../README.md) for verified features and limits.
 
 ## Persian guard commands
 
 [راهنمای فارسی فرمان‌های قفل گروه، بن و سکوت](GUARD.fa.md)
+
+Use `منشن` as a reply, `منشن ۱۲۳۴۵` with a user ID, or register an alias by replying `ثبت نام علی` and later sending `منشن علی`. The guard uses a username or a best-effort profile link. The native `bale_prepare_mentions` tool accepts a source `messageRef` instead of `userIds` for one verified sender.
 
 The optional `npm run guard` worker uses a dedicated official Bale bot. It accepts exact Persian commands from locally listed group admins. Bans use Bale's ban API. Lock and timed mute delete received messages after delivery. Run `npm run guard -- --help` for the command list. The native MCP tool `bale_guard_help` only displays guidance.
 

@@ -1,6 +1,6 @@
-# BaleMCP Native 2.2.0-beta.5
+# BaleMCP Native 2.2.0-beta.6
 
-The native server exposes 49 tools in one locally enrolled group. Beta 5 adds `bale_guard_help` for the [optional Persian guard](GUARD.fa.md). The native approval rules below apply to the MCP server. The separate bot runs only when explicitly configured and started. Live Bale writes still need validation in a consenting test group.
+The native server exposes 49 tools in one locally enrolled group. Beta 6 supports `messageRef` in `bale_prepare_mentions` to select a single sender without a display name. Use `bale_guard_help` for the [optional Persian guard](GUARD.fa.md). The native approval rules below apply to the MCP server. The separate bot runs only when explicitly configured and started. Live Bale writes still need validation in a consenting test group.
 
 ## Enable only the features you need
 

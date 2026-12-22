@@ -16,7 +16,7 @@
 
 </div>
 
-> **Development branch · 2.2.0-beta.5** · 49 tools. [Poll-based range deletion, queue controls, message moderation and faster pacing](native/QUEUE-AND-MODERATION.md) are available in this checkout. The release badges and tagged installer below describe 2.1. Live native write validation is pending.
+> **Development branch · 2.2.0-beta.6** · 49 tools. [Poll-based range deletion, queue controls, message moderation and faster pacing](native/QUEUE-AND-MODERATION.md) are available in this checkout. The release badges and tagged installer below describe 2.1. Live native write validation is pending.
 
 [راهنمای گارد فارسی گروه](native/GUARD.fa.md) · Optional official bot for Persian commands. Reply with `بن` to ban a member or `سکوت ۱۰۰۰` to remove their new messages for 1,000 minutes. `قفل گروه` removes new messages from ordinary members after delivery.
 
