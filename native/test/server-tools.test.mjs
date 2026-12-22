@@ -43,7 +43,10 @@ test("stdio catalog and approval lifecycle with isolated state and simulated Bal
   args:["--import",preload,fileURLToPath(new URL("../server.mjs",import.meta.url))],
   env:{HOME:home,USERPROFILE:home}}));
  const {tools}=await client.listTools();
- assert.equal(new Set(tools.map(t=>t.name)).size,49);
+ assert.equal(new Set(tools.map(t=>t.name)).size,50);
+ assert.ok(tools.some(t=>t.name==="bale_read_event_image"));
+ const noImage=await client.callTool({name:"bale_read_event_image",arguments:{alias,eventId:"evt_"+"a".repeat(64)}});
+ assert.equal(JSON.parse(noImage.content[0].text).error,"EVENT_IMAGES_NOT_ENABLED");
  assert.equal(tools.find(t=>t.name==="bale_prepare_bulk_delete").inputSchema.properties.intervalSeconds.minimum,5);
  async function call(name,args={}){
   const result=await client.callTool({name:"bale_"+name,arguments:{alias,...args}});

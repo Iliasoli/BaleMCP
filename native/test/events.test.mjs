@@ -13,3 +13,16 @@ test("reject mismatched history and unverified group",async()=>{const m=make();m
 test("bounded buffer and stop clears memory",()=>{const m=make();for(let i=1;i<=110;i++)m.ingest(update(row(String(i))));assert.equal(m.pending.size,100);assert.equal(m.status().dropped,10);m.stop();m.ingest(update());assert.equal(m.pending.size,0);assert.equal(m.status().enabled,false);});
 test("retention prunes events and queued candidates",async()=>{let clock=now;const m=new EventMonitor(policy,{now:()=>clock,hash:s=>s});m.ingest(update());await m.flush(backend());m.ingest(update(row("6")));clock+=16*60*1000;assert.equal(m.recent().events.length,0);assert.equal(m.status().pending,0);});
 test("no text event for nontext or own history message",async()=>{const m=make();m.ingest(update());await m.flush(backend({...row(),message:{}}));m.ingest(update());await m.flush(backend(row("5",10)));assert.equal(m.recent().events.length,0);});
+
+test("opted-in images emit bounded metadata without serializing credentials or bytes",async()=>{
+ const p={...policy,eventImages:true};const m=new EventMonitor(p,{now:()=>now,hash:s=>s});
+ const photo={...row(),message:{document_message:{file_id:"71",access_hash:"922337203685477580",file_size:999999,mime_type:"image/png",caption:{text:"Class schedule"}}}};
+ m.ingest(update(photo));await m.flush(backend(photo));const e=m.recent().events[0];
+ assert.deepEqual(e.data.image,{mimeType:"image/png",sizeBytes:999999});assert.equal(e.data.text,"Class schedule");
+ assert.ok(e.imageDigest);assert.ok(!JSON.stringify(e).includes("922337203685477580"));assert.ok(!JSON.stringify(e).includes("imageDigest"));
+});
+test("image events are off by default and skip files at the exclusive size boundary",async()=>{
+ for(const [enabled,size] of [[false,100],[true,1000000],[true,1000001]]){const m=new EventMonitor({...policy,eventImages:enabled},{now:()=>now,hash:s=>s});
+ const photo={...row(),message:{document_message:{file_id:"71",access_hash:"123",file_size:size,mime_type:"image/png"}}};
+ m.ingest(update(photo));await m.flush(backend(photo));assert.equal(m.recent().events.length,0);}
+});

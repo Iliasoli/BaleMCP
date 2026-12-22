@@ -1,0 +1,26 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {imageDescriptor,imageUrl,publicImageAddress,imageMime,readEventImage,IMAGE_LIMIT} from "../image-media.mjs";
+const bytes=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=","base64");
+const row={rid:"5",date:1797924000000,sender_uid:20,message:{document_message:{file_id:"71",access_hash:"123",file_size:bytes.length,mime_type:"image/png"}}};
+const event={data:{alias:"school",messageRef:"5|1797924000000",image:{mimeType:"image/png",sizeBytes:bytes.length}}},g={id:"100"};
+const fixture=()=>({policy:{groupId:"100",owner:"10",alias:"school"},target:async()=>({row}),rpc:async(s,m,q,r,p)=>{assert.equal(s,"ai.bale.server.Files");assert.equal(m,"GetNasimFileUrl");assert.equal(p.file.file_id,"71");return {file_url:{file_id:"71",url:"https://file-gw1.ble.ir/image?sig=test"}};}});
+test("image metadata strictly enforces size, MIME, and file id",()=>{
+ assert.ok(imageDescriptor(row));for(const size of [0,IMAGE_LIMIT,IMAGE_LIMIT+1])assert.equal(imageDescriptor({...row,message:{document_message:{...row.message.document_message,file_size:size}}}),null);
+ for(const mime_type of ["image/svg+xml","application/pdf","image/gif"])assert.equal(imageDescriptor({...row,message:{document_message:{...row.message.document_message,mime_type}}}),null);
+});
+test("image destinations reject redirects by policy, non-Bale hosts, credentials and private addresses",()=>{
+ assert.equal(imageUrl("https://file-gw1.ble.ir/p").hostname,"file-gw1.ble.ir");
+ for(const u of ["http://file-gw1.ble.ir/a","https://file-gw1.ble.ir.evil.test/a","https://user@file-gw1.ble.ir/a","https://127.0.0.1/a","https://file-gw1.ble.ir:8080/a"])assert.throws(()=>imageUrl(u),/IMAGE_URL_REJECTED/);
+ for(const ip of ["127.0.0.1","10.1.1.1","192.168.1.2","169.254.169.254","::1"])assert.equal(publicImageAddress(ip),false);
+});
+test("returns exact image content rather than text base64",async()=>{
+ const x=await readEventImage({backend:fixture(),g,event,digest:imageDescriptor(row).digest,download:async()=>bytes});
+ assert.equal(x.image.type,"image");assert.equal(x.image.mimeType,"image/png");assert.deepEqual(Buffer.from(x.image.data,"base64"),bytes);assert.equal(x.metadata.sizeBytes,bytes.length);
+});
+test("changed sources, size mismatches and mislabeled bytes are rejected",async()=>{
+ const input={backend:fixture(),g,event,digest:imageDescriptor(row).digest};
+ await assert.rejects(readEventImage({...input,digest:"bad",download:async()=>bytes}),/IMAGE_SOURCE_CHANGED/);
+ await assert.rejects(readEventImage({...input,download:async()=>Buffer.alloc(bytes.length+1)}),/IMAGE_SIZE_MISMATCH/);
+ await assert.rejects(readEventImage({...input,download:async()=>Buffer.alloc(bytes.length)}),/IMAGE_TYPE_MISMATCH/);
+});

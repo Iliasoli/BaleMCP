@@ -1,3 +1,9 @@
+# V2.3.2 Native — incoming image support (experimental)
+
+50 tools; optional image metadata events and bounded MCP image retrieval. Text automatic replies unchanged; no automatic replies to image events. Live file downloads and Dot vision not verified. Regression suite must be run on Altare.
+
+---
+
 # V2.3.1 Native (roster hotfix)
 
 Continue valid member pagination after malformed records, report `invalidRecords`, retain partial coverage and explicit target-role checks. Four regression cases added. No live writes made; validate the full suite before deployment.

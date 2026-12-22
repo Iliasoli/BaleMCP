@@ -32,3 +32,5 @@ test("upstream RPC/connection failures trigger conservative pause, local denials
  for(const c of ["BALE_RPC_FAILED_SENDMESSAGE","BALE_RPC_FAILED_LOADHISTORY","BALE_CONNECTION_FAILED","BALE_RATE_LIMITED"])assert.equal(autoFailureNeedsBackoff(c),true);
  for(const c of ["WRITE_RATE_LIMIT","HOURLY_LIMIT","AUTO_REPLY_BUDGET","EVENT_EXPIRED","AUTO_REPLY_BACKOFF","EVENT_ALREADY_ANSWERED",null])assert.equal(autoFailureNeedsBackoff(c),false);
 });
+
+test("image events cannot authorize automatic replies",()=>{assert.throws(()=>authorizeEventReply({...input,event:{...event,data:{...event.data,image:{mimeType:"image/png",sizeBytes:30}}}}),/AUTO_REPLY_IMAGE_NOT_ENABLED/);});

@@ -3,6 +3,7 @@ export const AUTO_TTL=5*60*1000,AUTO_HOUR=30,AUTO_DAY=100,AUTO_COOLDOWN_MS=10000
 export function authorizeEventReply({policy,event,delivered,row,text,now=Date.now()}){
  requireThat(policy.send===true&&policy.autoReplies===true&&policy.eventMonitor===true&&!!policy.eventCallbackHost,"AUTO_REPLIES_NOT_ENABLED");
  requireThat(event&&delivered===true&&event.name==="bale.message.created"&&event.data?.alias===policy.alias,"EVENT_NOT_DELIVERED");
+ requireThat(!event.data.image,"AUTO_REPLY_IMAGE_NOT_ENABLED");
  const ref=parseRef(event.data.messageRef),age=now-ref.date;
  requireThat(age>=0&&age<=AUTO_TTL,"EVENT_EXPIRED");
  requireThat(row&&refOf(row)===event.data.messageRef&&id(row.sender_uid)!==policy.owner,"EVENT_TARGET_MISMATCH");
