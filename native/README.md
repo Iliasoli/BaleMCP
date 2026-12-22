@@ -1,8 +1,8 @@
 # BaleMCP V2 Native Ultimate — deployment and operations
 
-For **2.2.0-beta.6** on this branch, follow the [queue and moderation guide](QUEUE-AND-MODERATION.md). It supersedes the earlier beta limits below. Checking out an older release tag removes the new tools.
+For **2.3.0 Native**, follow the [queue and moderation guide](QUEUE-AND-MODERATION.md). It supersedes the earlier beta limits below. Checking out an older release tag removes the new tools.
 
-The installation examples below apply to the experimental V2.0.0 release. Start read-only and enable only capabilities you need. See the [root README](../README.md) for verified features and limits.
+The historical installation examples below originated in V2.0.0; stay on the Native 2.3 checkout for the current tool set. Start read-only and enable only capabilities you need. See the [root README](../README.md) for verified features and limits.
 
 ## Persian guard commands
 
@@ -19,7 +19,7 @@ Linux/Altare: install Node.js 22+, npm, Git, Bash, tmux and util-linux. Use a de
 ```bash
 git clone https://github.com/Iliasoli/BaleMCP.git
 cd BaleMCP/native
-git checkout v2.0.0-native-ultimate
+# Stay on your Native 2.3 checkout; do not check out an older tag.
 bash linux/setup.sh
 npm test
 node server.mjs --enroll
@@ -34,7 +34,7 @@ Windows PowerShell (stdio only; V2 not live verified):
 ```powershell
 git clone https://github.com/Iliasoli/BaleMCP.git
 cd BaleMCP\native
-git checkout v2.0.0-native-ultimate
+# Stay on your Native 2.3 checkout; do not check out an older tag.
 .\windows\setup.ps1
 npm test
 node server.mjs --enroll
@@ -118,7 +118,7 @@ If a process runs in the foreground use Ctrl+C in that terminal. Do not stop unr
 For an existing checkout, after stopping:
 ```bash
 git fetch origin --tags
-git checkout v2.0.0-native-ultimate
+# Stay on your Native 2.3 checkout; do not check out an older tag.
 npm test
 ```
 Re-run setup if the SDK or dependency installation is missing or changed. Upgrade keeps the local state outside the repo; no re-enrollment or token regeneration is needed for the unchanged Beta 3 state. Restart the chosen transport only after tests pass. Verify the subscription and actual event delivery; do not assume a persisted subscription remains valid.
