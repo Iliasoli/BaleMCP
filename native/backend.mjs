@@ -1,5 +1,5 @@
 import {randomBytes} from "node:crypto";
-import {pollTarget,pollMetadata,createPayload,aggregateResult,pollMessagePayload,verifiedPollMessage} from "./poll.mjs";
+import {pollTarget,pollMetadata,createPayload,aggregateResult,pollMessagePayload,verifiedPollMessage,exactPollId} from "./poll.mjs";
 import {resolveObservedNames,contentMetadata,searchRows,activity} from "./enrichment.mjs";
 import {SafeError,requireThat,groupCandidates,requireGroup,requireOwner,refOf,parseRef,long,timestamp,messageText,exactQuote,verifiedSend,verifiedReaction} from "./policy.mjs";
 const messaging="bale.messaging.v2.Messaging", abacus="bale.abacus.v1.Abacus";
@@ -151,10 +151,11 @@ export class Backend{
  async pollDetails(g,messageRef){
   const t=await this.target(g,messageRef);
   const p=t.row.message?.poll_message;requireThat(p,"NOT_A_POLL");
-  const pollId=long(p.poll_id??p.result?.poll_id);
-  requireThat(pollId!=="0","POLL_ID_UNAVAILABLE");
-  let full;try{const x=await this.rpc("bale.poll.v1.Poll","GetFullPollResult","NativePollById","NativeFullPollResult",{poll_id:pollId});full=x.full_poll_result;}catch{}
-  return {messageRef, ...aggregateResult(p,full)};
+  const pollId=exactPollId(p);
+  let full,readStatus="unavailable",error=null;
+  try{const x=await this.rpc("bale.poll.v1.Poll","GetFullPollResult","NativePollById","NativeFullPollResult",{poll_id:pollId});full=x.full_poll_result;readStatus=Array.isArray(full)&&full.length?"aggregate_returned":"empty_or_omitted";}
+  catch(e){readStatus="rpc_failed";error=e instanceof SafeError?e.code:"UNCLASSIFIED_NATIVE_ERROR";}
+  return {messageRef,...aggregateResult(p,full),diagnostics:{resultEnvelopePresent:!!p.result,topLevelIdPresent:!!p.poll_id,nestedIdPresent:!!p.result?.poll_id,aggregateReadStatus:readStatus,error}};
  }
  async preparePoll(g,a){
   requireThat(g.canSend!==false,"GROUP_SEND_PERMISSION_DENIED");
@@ -193,7 +194,7 @@ export class Backend{
     if(wait)await sleep(wait);
     const batch=await this.page(g,Date.now(),40);
     const row=batch.rows.find(row=>verifiedPollMessage(row,{rid,owner:this.policy.owner,action:a,pollId}));
-    if(row)return {status:"poll_sent_verified",pollId,messageRef:refOf(row),visibleInGroup:true,wireModeVerified:true,note:"Poll message and requested wire fields verified in group history; client rendering and mode semantics still require live confirmation."};
+    if(row)return {status:"poll_sent_verified",pollId,messageRef:refOf(row),visibleInGroup:true,wireModeVerified:true,note:"Poll message and requested wire fields verified in group history; initial result envelope supplied. Client voting and mode semantics still require live confirmation."};
    }
   }catch(e){failure=e instanceof SafeError?e.code:"UNCLASSIFIED_NATIVE_ERROR";}
   return {status:"delivery_unknown",pollId,visibleInGroup:null,diagnostics:{stage,error:failure},note:"Do not retry; inspect the approved group. Poll registration may already have succeeded."};

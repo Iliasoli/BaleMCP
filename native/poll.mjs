@@ -22,10 +22,15 @@ export function pollMetadata(p){
  const results=new Map((p?.result?.option_results??[]).map(x=>[x.option_id,count(x.votes_count)]));
  return {kind:"poll",question:typeof p?.question==="string"?p.question.slice(0,1000):null,anonymous:typeof p?.is_anonymous==="boolean"?p.is_anonymous:null,modeCode:Number.isSafeInteger(p?.type)?p.type:null,closed:typeof p?.result?.is_closed==="boolean"?p.result.is_closed:null,votersCount:count(p?.result?.voters_count),options:options.map(x=>({id:x.id,text:x.text.slice(0,200),votes:results.get(x.id)??null})),countsMayBeStale:true};
 }
+export function exactPollId(p){
+ const ids=[p?.poll_id,p?.result?.poll_id].filter(v=>v!==undefined&&v!==null).map(long).filter(v=>v!=="0");
+ requireThat(ids.length>0,"POLL_ID_UNAVAILABLE");
+ requireThat(ids.every(v=>v===ids[0]),"POLL_ID_MISMATCH");
+ return ids[0];
+}
 export function pollTarget(row,action,owner){
  const p=row?.message?.poll_message;requireThat(p,"NOT_A_POLL");
- const pollId=long(p.poll_id??p.result?.poll_id);
- requireThat(pollId!=="0","POLL_ID_UNAVAILABLE");
+ const pollId=exactPollId(p);
  if(action.kind==="close")requireThat(String(row.sender_uid)===owner,"ONLY_OWN_POLLS_CAN_BE_CLOSED");
  if(action.kind==="vote"){
   const options=pollMetadata(p).options;
@@ -45,14 +50,17 @@ export function aggregateResult(p,full){
 
 export function pollMessagePayload(a,peer,rid,pollId){
  const id=long(pollId);requireThat(id!=="0","POLL_ID_UNAVAILABLE");
- return {peer,ex_peer:peer,rid,message:{poll_message:{...createPayload(a,peer,0).poll_message,poll_id:id}}};
+ const poll=createPayload(a,peer,0).poll_message;
+ // Both locations identify the registered poll; include an initial result
+ // envelope for clients that render the voting state from that message.
+ return {peer,ex_peer:peer,rid,message:{poll_message:{...poll,poll_id:id,result:{poll_id:id,is_closed:false,voters_count:0,option_results:poll.options.map(o=>({option_id:o.id,votes_count:0})),chosen_option_ids:[]}}}};
 }
 export function verifiedPollMessage(row,{rid,owner,action,pollId}){
  try{
   if(long(row.rid)!==rid||String(row.sender_uid)!==owner)return false;
   const p=row.message?.poll_message;if(!p)return false;
   // Proto3 scalar defaults may be absent from the decoded object.
-  if(long(p.poll_id??p.result?.poll_id)!==pollId||p.question!==action.question||
+  if(exactPollId(p)!==pollId||p.question!==action.question||
      (p.is_anonymous??false)!==action.anonymous||(p.type??0)!==(action.multiple?1:0))return false;
   if(!Array.isArray(p.options)||p.options.length!==action.options.length)return false;
   if(!p.options.every((o,i)=>o.text===action.options[i]&&Number.isSafeInteger(o.id)&&o.id>=0))return false;

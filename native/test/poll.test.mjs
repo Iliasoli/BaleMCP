@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {canonicalPoll,pollMetadata,pollTarget,createPayload,aggregateResult} from "../poll.mjs";
+import {canonicalPoll,pollMetadata,pollTarget,createPayload,aggregateResult,exactPollId,pollMessagePayload} from "../poll.mjs";
 const create={kind:"create",question:"Choose",options:["A","B"],anonymous:true,multiple:false};
 const row={sender_uid:4,message:{poll_message:{question:"Choose",poll_id:"123456789012345",options:[{id:1,text:"A"},{id:2,text:"B"}],result:{is_closed:false,option_results:[{option_id:1,votes_count:0}],voters_count:0}}}};
 test("poll create exact schema and wire payload",()=>{const a=canonicalPoll(create);assert.deepEqual(createPayload(a,{type:2,id:7,access_hash:"1"},100),{poll_message:{question:"Choose",options:[{id:1,text:"A"},{id:2,text:"B"}],is_anonymous:true,type:0},create_at:100,expeer:{type:2,id:7,access_hash:"1"}});});
@@ -9,3 +9,6 @@ test("vote ids must come from verified poll",()=>{assert.equal(pollTarget(row,{k
 test("only own polls can be closed",()=>{assert.throws(()=>pollTarget(row,{kind:"close"},"5"),/ONLY_OWN/);assert.equal(pollTarget(row,{kind:"close"},"4").pollId,"123456789012345");});
 test("unknown counts stay null, zero stays zero, voter identities never exposed",()=>{const p=row.message.poll_message;const v=aggregateResult(p,[{option_id:2,votes_count:7,voters:[{name:"Private"}]}]);assert.equal(v.options[0].votes,0);assert.equal(v.options[1].votes,7);assert.equal(JSON.stringify(v).includes("Private"),false);assert.equal(pollMetadata(p).options[1].votes,null);});
 test("closed polls cannot be changed",()=>{const copy=structuredClone(row);copy.message.poll_message.result.is_closed=true;assert.throws(()=>pollTarget(copy,{kind:"vote",optionIds:[1]},"4"),/POLL_ALREADY_CLOSED/);});
+
+test("initial published result carries registered poll ID and all option IDs",()=>{const p=pollMessagePayload({...create,anonymous:false},{type:2,id:7,access_hash:"1"},"9","123456789012345").message.poll_message;assert.equal(p.poll_id,p.result.poll_id);assert.equal(p.result.is_closed,false);assert.equal(p.result.voters_count,0);assert.deepEqual(p.result.option_results,[{option_id:1,votes_count:0},{option_id:2,votes_count:0}]);assert.equal(p.is_anonymous,false);});
+test("poll identity resolves nested ID and rejects conflicting nonzero IDs",()=>{assert.equal(exactPollId({poll_id:"0",result:{poll_id:"123"}}),"123");assert.equal(exactPollId({poll_id:"123",result:{poll_id:"123"}}),"123");assert.throws(()=>exactPollId({poll_id:"123",result:{poll_id:"124"}}),/POLL_ID_MISMATCH/);assert.throws(()=>exactPollId({poll_id:"0"}),/POLL_ID_UNAVAILABLE/);});
