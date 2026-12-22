@@ -29,6 +29,15 @@ export function keyOf(secret){
  if(key.length<24||key.length>64||key.toString("base64").replace(/=+$/,"")!==raw.replace(/=+$/,""))throw invalid();
  return key;
 }
+// A candidate is diagnostic only; it never grants permission or initiates DNS/network access.
+export function candidateCallbackHost(p,policy){
+ try{
+  if(!policy.eventMonitor||!exact(p,["name","arguments","delivery","cursor","ttlMs"])||p.name!==eventDefinition.name||!exact(p.arguments,["alias"])||p.arguments.alias!==policy.alias||!exact(p.delivery,["mode","url","secret"])||p.delivery.mode!=="webhook")return null;
+  keyOf(p.delivery.secret);
+  const u=new URL(p.delivery.url);
+  return callbackUrl(p.delivery.url,u.hostname).hostname;
+ }catch{return null;}
+}
 export function signedHeaders(sub,eventId,body,now=Date.now()){
  const ts=String(Math.floor(now/1000)),signed=eventId+"."+ts+"."+body;
  const secrets=[sub.secret];if(sub.previousSecret&&sub.previousUntil>now)secrets.push(sub.previousSecret);
