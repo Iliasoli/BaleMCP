@@ -213,3 +213,8 @@ The existing automatic-reply mode now processes native event queues on a 1-secon
 - No shared hourly read/tool quota; 30 automatic attempts/hour, 100/day, 10-second automatic cooldown, 30-second manual cooldown, five-minute failure backoff.
 - Native mentions use the SDK's repeated int64 `TextMessage.mentions` field. Prepare first, show exact targets and coverage, then obtain explicit human approval. All-visible means only members returned by Bale, excluding self; incomplete rosters remain partial. Actual notifications are not yet verified.
 - Existing enrollment and subscription state remain local. See [native guide](native/README.md). Historical beta sections above describe previous versions, not the current limits.
+
+
+### V2.2 development candidate: approved write queue
+
+See the [native guide](native/README.md#v22-beta-1--approved-write-queue-native-mode) for finite, explicitly approved send/delete batches. The 2.1.0 release tag remains unchanged; the development candidate has 30 tools. Restart does not resume a queue automatically.

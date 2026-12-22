@@ -230,6 +230,25 @@ export class Backend{
   }catch(e){failure=e instanceof SafeError?e.code:"UNCLASSIFIED_NATIVE_ERROR";}
   return {status:"delivery_unknown",pollId,visibleInGroup:null,diagnostics:{stage,error:failure},note:"Do not retry; inspect the approved group. Poll registration may already have succeeded."};
  }
+ async ownDeleteTarget(g,messageRef){
+  requireThat(g.id===this.policy.groupId,"GROUP_NOT_APPROVED");
+  const t=await this.target(g,messageRef);
+  requireThat(id(t.row.sender_uid)===this.policy.owner,"DELETE_OWN_MESSAGES_ONLY");
+  return t;
+ }
+ async deleteOwn(g,messageRef,authorize=()=>{}){
+  const t=await this.ownDeleteTarget(g,messageRef);
+  // Persist the attempt only after the exact target and ownership are rechecked.
+  authorize();
+  let stage="delete_rpc";
+  try{
+   await this.rpc(messaging,"DeleteMessage","DeleteMessage","DefaultResponse",{peer:this.peer(g),rids:[t.ref.rid],dates:{dates:[t.ref.date]},just_mine:{value:0}});
+   stage="history_check";
+   const h=await this.page(g,t.ref.date+1,40);
+   if(!h.rows.some(row=>refOf(row)===messageRef))return {status:"delete_acknowledged",messageRef,verification:"not_observed_in_bounded_history"};
+   return {status:"delivery_unknown",messageRef,diagnostics:{stage,error:"DELETE_STILL_OBSERVED"}};
+  }catch(e){return {status:"delivery_unknown",messageRef,diagnostics:{stage,error:e instanceof SafeError?e.code:"UNCLASSIFIED_NATIVE_ERROR"}};}
+ }
  async send(g,text,reply,mentions=[]){
   const rid=(randomBytes(8).readBigUInt64BE()&((1n<<63n)-1n)||1n).toString();
   requireThat(g.canSend!==false,"GROUP_SEND_PERMISSION_DENIED");
