@@ -72,8 +72,8 @@ export async function postPinned(url,headers,body,host){
 const success=r=>r.status>=200&&r.status<300;
 const safeEqual=(a,b)=>typeof a==="string"&&typeof b==="string"&&Buffer.byteLength(a)===Buffer.byteLength(b)&&timingSafeEqual(Buffer.from(a),Buffer.from(b));
 export class WebhookEvents{
- constructor({policy,principal,subscriptions=[],persist=()=>{},now=Date.now,post=postPinned,random=()=>randomBytes(24).toString("hex")}){
-  this.policy=policy;this.principal=principal;this.persist=persist;this.now=now;this.post=post;this.random=random;this.queue=[];this.delivered=0;this.failed=0;this.dropped=0;this.lastError=null;this.subscriptionAttempts=0;this.lastSubscription=null;
+ constructor({policy,principal,trace=null,subscriptions=[],persist=()=>{},now=Date.now,post=postPinned,random=()=>randomBytes(24).toString("hex")}){
+  this.policy=policy;this.trace=trace;this.principal=principal;this.persist=persist;this.now=now;this.post=post;this.random=random;this.queue=[];this.delivered=0;this.failed=0;this.dropped=0;this.lastError=null;this.subscriptionAttempts=0;this.lastSubscription=null;
   this.subs=new Map();this.deliveredKeys=new Map();
   for(const x of subscriptions.slice(0,MAX)){try{if(x.principal!==principal||x.alias!==policy.alias||x.expires<=now()||!policy.eventCallbackHost)continue;callbackUrl(x.url,policy.eventCallbackHost);keyOf(x.secret);if(x.previousSecret)keyOf(x.previousSecret);if(!/^sub_[a-f0-9]{64}$/.test(x.id)||!Number.isFinite(x.expires)||!Number.isFinite(x.verifiedAt)||!Number.isFinite(x.createdAt))continue;this.subs.set(x.id,x);}catch{}}
  }
@@ -121,7 +121,7 @@ export class WebhookEvents{
    if(Date.parse(event.timestamp)<sub.createdAt)continue;
    if(this.queue.length>=QUEUE){this.dropped++;continue;}
    if(this.queue.some(q=>q.id===sub.id&&q.event.eventId===event.eventId))continue;
-   this.queue.push({id:sub.id,event,attempt:0,next:this.now(),deadline:Math.min(sub.expires,this.now()+60000)});
+   this.queue.push({id:sub.id,event,attempt:0,next:this.now(),deadline:Math.min(sub.expires,this.now()+60000)});this.trace?.mark(event.eventId,"webhookQueuedAt");
   }
  }
  async tick(checkAccess){
@@ -129,10 +129,12 @@ export class WebhookEvents{
   const q=this.queue[index],sub=this.subs.get(q.id);
   if(!sub){this.queue.splice(index,1);return;}
   // Recheck the enrolled group before every delivery, including retries.
+  this.trace?.mark(q.event.eventId,"webhookAccessStartedAt");
   try{await checkAccess();}catch{this.lastError="group_access_unverified";this.queue.splice(index,1);this.dropped++;return;}
   if(sub.expires<=this.now()){this.queue.splice(index,1);return;}
-  const body=JSON.stringify(q.event);let status=0;
+  const body=JSON.stringify(q.event);let status=0;this.trace?.webhookStart(q.event.eventId);
   try{const response=await this.post(sub.url,signedHeaders(sub,q.event.eventId,body,this.now()),body,this.policy.eventCallbackHost);status=response.status;}catch(e){this.lastError=e instanceof EventError?e.reason:"network_error";}
+  this.trace?.webhookEnd(q.event.eventId,status);
   if(status>=200&&status<300){this.queue.splice(index,1);this.delivered++;this.lastError=null;this.deliveredKeys.set(sub.id+":"+q.event.eventId,{id:sub.id,eventId:q.event.eventId,at:this.now()});while(this.deliveredKeys.size>1000)this.deliveredKeys.delete(this.deliveredKeys.keys().next().value);return;}
   if(status===410){this.subs.delete(sub.id);this.queue=this.queue.filter(x=>x.id!==sub.id);this.save();this.failed++;this.lastError="callback_gone";return;}
   q.attempt++;if((status===0||status===429||status>=500)&&q.attempt<3){q.next=this.now()+2000*2**q.attempt;return;}

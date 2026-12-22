@@ -7,8 +7,8 @@ export const eventDefinition={
  payloadSchema:{type:"object",properties:{alias:{type:"string"},messageRef:{type:"string"},senderName:{type:["string","null"]},text:{type:"string"}},required:["alias","messageRef","senderName","text"],additionalProperties:false}
 };
 export class EventMonitor{
- constructor(policy,{now=Date.now,hash=s=>createHash("sha256").update(s).digest("hex")}={}){
-  this.policy=policy;this.now=now;this.hash=hash;this.started=now();this.pending=new Map();this.seen=new Map();this.events=[];this.dropped=0;this.errors=0;this.verified=0;this.lastCheck=null;this.active=true;
+ constructor(policy,{trace=null,now=Date.now,hash=s=>createHash("sha256").update(s).digest("hex")}={}){
+  this.policy=policy;this.trace=trace;this.now=now;this.hash=hash;this.started=now();this.pending=new Map();this.seen=new Map();this.events=[];this.dropped=0;this.errors=0;this.verified=0;this.lastCheck=null;this.active=true;
  }
  prune(){const cutoff=this.now()-TTL;for(const [k,v] of this.seen)if(v<cutoff)this.seen.delete(k);for(const [k,v] of this.pending)if(v<cutoff){this.pending.delete(k);this.dropped++;}this.events=this.events.filter(e=>Date.parse(e.timestamp)>=cutoff);}
  ingest(update){
@@ -20,9 +20,10 @@ export class EventMonitor{
    if(date<this.started||date<now-TTL||date>now+60000)return;
    this.prune();if(this.seen.has(ref)||this.pending.has(ref))return;
    if(this.pending.size>=MAX){this.dropped++;return;}
-   this.pending.set(ref,now);
+   this.pending.set(ref,now);this.trace?.receive(this.eventId(ref),date);
   }catch{}
  }
+ eventId(ref){return "evt_"+this.hash(JSON.stringify([this.policy.groupId,ref]));}
  async flush(backend){
   if(!this.active)return;
   this.prune();
@@ -36,15 +37,16 @@ export class EventMonitor{
   for(const ref of refs){
    this.pending.delete(ref);
    try{
+    this.trace?.mark(this.eventId(ref),"verifyStartedAt");
     const t=await backend.target(g,ref),row=t.row;
     if(refOf(row)!==ref||id(row.sender_uid)===this.policy.owner)continue;
     const value=row.message?.text_message?.text;
     if(typeof value!=="string"||!value.trim())continue;
     if(!this.active)break;
-    const event={eventId:"evt_"+this.hash(JSON.stringify([this.policy.groupId,ref])),name:eventDefinition.name,timestamp:new Date(parseRef(ref).date).toISOString(),data:{alias:this.policy.alias,messageRef:ref,senderName:t.names.get(String(row.sender_uid))??null,text:value.slice(0,2000)},cursor:null};
+    const event={eventId:this.eventId(ref),name:eventDefinition.name,timestamp:new Date(parseRef(ref).date).toISOString(),data:{alias:this.policy.alias,messageRef:ref,senderName:t.names.get(String(row.sender_uid))??null,text:value.slice(0,2000)},cursor:null};
     this.seen.set(ref,this.now());while(this.seen.size>1000)this.seen.delete(this.seen.keys().next().value);
     this.events.push(event);if(this.events.length>MAX){this.events.shift();this.dropped++;}
-    this.verified++;
+    this.verified++;this.trace?.mark(event.eventId,"verifiedAt");
     if(this.onEvent)this.onEvent(event);
    }catch{this.errors++;this.dropped++;}
   }
