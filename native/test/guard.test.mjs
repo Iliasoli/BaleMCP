@@ -198,3 +198,51 @@ test("guard worker polls, locks, deletes, unlocks and bans via simulated Bot API
  assert.equal(calls[3].args.user_id,20);
  assert.ok(calls.every(c=>c.args.chat_id===groupId));
 });
+
+test("guard mentions an unnamed sender with a reply and UID link, including the topic",async()=>{
+ const f=fixture();
+ await f.send(message(10,"منشن",{...reply,message_thread_id:7}));
+ assert.deepEqual(f.writes,[{method:"sendMessage",args:{
+  chat_id:groupId,text:"[عضو گروه](bale://user?id=20)",reply_to_message_id:50,message_thread_id:7
+ }}]);
+});
+test("numeric IDs use current membership and current username without trusting display names",async()=>{
+ const f=fixture();
+ f.roles.set(20,{status:"member",user:{...user(20),username:"current_user"}});
+ await f.send(message(10,"منشن ۲۰"));
+ assert.equal(f.writes[0].args.text,"@current_user");
+ f.roles.set(20,{status:"left",user:user(20)});
+ await f.send(message(10,"منشن 20"));
+ assert.match(f.writes[1].args.text,/تأیید نشد/);
+ assert.equal(parseCommand("منشن 9007199254740993"),null);
+ assert.equal(parseCommand("منشن 0"),null);
+});
+test("local aliases survive restart, cannot be reassigned silently and are removable",async t=>{
+ const dir=mkdtempSync(join(tmpdir(),"bale-names-"));
+ t.after(()=>rmSync(dir,{recursive:true,force:true}));
+ const f=fixture();
+ await f.send(message(10,"ثبت نام علی",reply));
+ await f.send(message(10,"ثبت نام علی",{reply_to_message:message(21,"other")}));
+ assert.match(f.writes[1].args.text,/دیگری/);
+ const first=openStorage(dir,botId,groupId);
+ first.save(f.state);first.close();
+ const second=openStorage(dir,botId,groupId);
+ const restored=second.state;
+ second.close();
+ await handle(f.context,restored,{update_id:3,message:message(10,"منشن علي")},110,f.save,f.api);
+ assert.equal(f.writes[2].args.text,"[علی](bale://user?id=20)");
+ await f.send(message(10,"حذف نام علی"));
+ await f.send(message(10,"منشن علی"));
+ assert.match(f.writes.at(-1).args.text,/ثبت نشده/);
+});
+test("reject non-admin alias writes, ambiguous replies, forged identities and unsafe labels",async()=>{
+ const f=fixture();
+ await f.send(message(20,"ثبت نام علی",reply));
+ await f.send(message(10,"ثبت نام علی",{reply_to_message:message(20,"foreign",{chat:{...chat,id:-88}})}));
+ await f.send(message(10,"منشن 21",reply));
+ f.roles.set(20,{user:user(22),status:"member"});
+ await f.send(message(10,"منشن",reply));
+ assert.equal(f.state.names,undefined);
+ assert.ok(f.writes.every(w=>!w.args.reply_to_message_id&&!w.args.text.includes("bale://")));
+ for(const raw of ["ثبت نام [لینک]","ثبت نام ۱۲۳","منشن __proto__","منشن @test"])assert.equal(parseCommand(raw),null);
+});

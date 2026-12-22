@@ -1,12 +1,14 @@
 # BaleMCP V2 Native Ultimate — deployment and operations
 
-For **2.2.0 Ultimate Native**, follow the [queue and moderation guide](QUEUE-AND-MODERATION.md). It supersedes the earlier beta limits below. Checking out an older release tag removes the new tools.
+For **2.3.0 Native**, follow the [queue and moderation guide](QUEUE-AND-MODERATION.md). It supersedes the earlier beta limits below. Checking out an older release tag removes the new tools.
 
-The historical installation examples below were written for V2.0.0; use the current queue and moderation guide for V2.2 options. Start read-only and enable only capabilities you need. See the [root README](../README.md) for verified features and limits.
+The historical installation examples below originated in V2.0.0; stay on the Native 2.3 checkout for the current tool set. Start read-only and enable only capabilities you need. See the [root README](../README.md) for verified features and limits.
 
 ## Persian guard commands
 
 [راهنمای فارسی فرمان‌های قفل گروه، بن و سکوت](GUARD.fa.md)
+
+Use `منشن` as a reply, `منشن ۱۲۳۴۵` with a user ID, or register an alias by replying `ثبت نام علی` and later sending `منشن علی`. The guard uses a username or a best-effort profile link. The native `bale_prepare_mentions` tool accepts a source `messageRef` instead of `userIds` for one verified sender.
 
 The optional `npm run guard` worker uses a dedicated official Bale bot. It accepts exact Persian commands from locally listed group admins. Bans use Bale's ban API. Lock and timed mute delete received messages after delivery. Run `npm run guard -- --help` for the command list. The native MCP tool `bale_guard_help` only displays guidance.
 
@@ -17,7 +19,7 @@ Linux/Altare: install Node.js 22+, npm, Git, Bash, tmux and util-linux. Use a de
 ```bash
 git clone https://github.com/Iliasoli/BaleMCP.git
 cd BaleMCP/native
-git checkout v2.0.0-native-ultimate
+# Stay on your Native 2.3 checkout; do not check out an older tag.
 bash linux/setup.sh
 npm test
 node server.mjs --enroll
@@ -32,7 +34,7 @@ Windows PowerShell (stdio only; V2 not live verified):
 ```powershell
 git clone https://github.com/Iliasoli/BaleMCP.git
 cd BaleMCP\native
-git checkout v2.0.0-native-ultimate
+# Stay on your Native 2.3 checkout; do not check out an older tag.
 .\windows\setup.ps1
 npm test
 node server.mjs --enroll
@@ -116,7 +118,7 @@ If a process runs in the foreground use Ctrl+C in that terminal. Do not stop unr
 For an existing checkout, after stopping:
 ```bash
 git fetch origin --tags
-git checkout v2.0.0-native-ultimate
+# Stay on your Native 2.3 checkout; do not check out an older tag.
 npm test
 ```
 Re-run setup if the SDK or dependency installation is missing or changed. Upgrade keeps the local state outside the repo; no re-enrollment or token regeneration is needed for the unchanged Beta 3 state. Restart the chosen transport only after tests pass. Verify the subscription and actual event delivery; do not assume a persisted subscription remains valid.

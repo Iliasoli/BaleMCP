@@ -1,3 +1,4 @@
+import {validNames} from "./mentions.mjs";
 import {mkdirSync,lstatSync,readFileSync,writeFileSync,renameSync,unlinkSync,existsSync} from "node:fs";
 import {join} from "node:path";
 import {randomUUID} from "node:crypto";
@@ -5,7 +6,7 @@ import {emptyState} from "./commands.mjs";
 
 function validate(state){
  const validTime=n=>Number.isSafeInteger(n)&&n>=0;
- if(!validTime(state?.offset)||!(state.lockedAt===null||validTime(state.lockedAt))||
+ if(!validTime(state?.offset)||(state.names!==undefined&&!validNames(state.names))||!(state.lockedAt===null||validTime(state.lockedAt))||
     !state.mutes||typeof state.mutes!=="object"||Array.isArray(state.mutes)||
     !Object.entries(state.mutes).every(([uid,m])=>/^[1-9]\d*$/.test(uid)&&validTime(m?.from)&&
      validTime(m.until)&&m.until>m.from&&m.until-m.from<=43200*60))
@@ -13,7 +14,7 @@ function validate(state){
  return state;
 }
 
-// Store only enforcement state and the update cursor, separate from the
+// Store enforcement state, local aliases and the update cursor, separate from the
 // native session. One local consumer per bot, even across group changes.
 export function openStorage(dir,botId,groupId){
  mkdirSync(dir,{mode:0o700,recursive:true});

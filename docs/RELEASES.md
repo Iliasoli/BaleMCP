@@ -1,3 +1,9 @@
+# V2.3.0 Native (release candidate)
+
+Integrates the 2.2 Ultimate Native release and Beta 6 sender-based native mentions, source snapshot checks, and Persian Guard reply/ID/alias mentions. All 49 registered tools are documented in the root README. No approval or local permission checks are removed. PR #1 reports 152 tests passing before this merge; the final candidate needs regression and live validation. Source-only; no private state or runtime credentials.
+
+---
+
 # V2.2.0 Ultimate Native (experimental prerelease)
 
 Consolidates all V2.2 Betas 1–5 including the three commits on `codex/queue-controls`. 49 scoped tools; optional approved batch queue and individual member removal, queue scheduling/pause/resume and bulk own-message cleanup, message inspection/edit/delete/pin, explicitly approved frozen range cleanup, configurable eligible manual pacing, and separately configured Persian Guard using the official bot API. Automatic reply limits remain 10 seconds, 30/hour and 100/day. Existing enrollment and tunnel settings are retained. Guard is not an alternative full MCP Bot Mode and remains off until separately configured and run. All existing approval and permission checks remain. Experimental source-only release; full test run and live moderation validation pending. See the current queue/moderation guide and Persian Guard guide.
