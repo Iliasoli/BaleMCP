@@ -126,5 +126,5 @@ test("an absent role remains unknown while a present protobuf false wrapper is n
  const {members}=await b.groupMembers(g,200,true);
  assert.equal(members[0].canPin,true);assert.equal(members[0].canDelete,true);
  assert.equal(members[1].isAdmin,false);assert.equal(members[2].isAdmin,null);
- await assert.rejects(b.removalTarget(g,"12"),/PROTECTED_ADMIN_TARGET/);
+ await assert.rejects(b.removalTarget(g,"12"),/MEMBER_ROLE_UNVERIFIED/);
 });
