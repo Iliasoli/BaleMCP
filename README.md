@@ -218,3 +218,8 @@ The existing automatic-reply mode now processes native event queues on a 1-secon
 ### V2.2 development candidate: approved write queue
 
 See the [native guide](native/README.md#v22-beta-1--approved-write-queue-native-mode) for finite, explicitly approved send/delete batches. The 2.1.0 release tag remains unchanged; the development candidate has 30 tools. Restart does not resume a queue automatically.
+
+
+### V2.2 Beta 2 — optional moderation
+
+Adds separate local opt-in for one individually approved member removal at a time; current roster and permissions rechecked. See the [native guide](native/README.md#v22-beta-2--member-removal). 32 tools; live validation pending.

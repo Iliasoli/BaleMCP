@@ -103,7 +103,7 @@ export class Backend{
   }catch{}
   return {message:this.present(t.row,names),reactions,viewCount:views,readerIdentities:null,replies:recent.rows.filter(row=>exactQuote(row,t.ref,g.id)).map(row=>this.present(row,names)),replyCoverage:"latest up to 200 messages; partial"};
  }
- async groupMembers(g,limit=100){
+ async groupMembers(g,limit=100,moderation=false){
   requireThat(g.id===this.policy.groupId,"GROUP_NOT_APPROVED");
   requireThat(Number.isInteger(limit)&&limit>=1&&limit<=200,"INVALID_LIMIT");
   const members=new Map(),cursors=new Set();let cursor=null,partial=true,endReason="page_budget",pages=0;
@@ -118,7 +118,7 @@ export class Backend{
    for(const row of r.members??[]){let uid;try{uid=id(row.uid);}catch{invalid=true;continue;}
     if(members.has(uid))continue;
     if(members.size>=limit){truncated=true;break;}
-    members.set(uid,{userId:uid});
+    members.set(uid,{userId:uid,...(moderation?{isAdmin:typeof row.is_admin?.value==="boolean"?row.is_admin.value:null,canKick:typeof row.permissions?.kick_user==="boolean"?row.permissions.kick_user:null}: {})});
    }
    if(invalid){endReason="invalid_member_record";break;}
    if(truncated){endReason="limit";break;}
@@ -132,6 +132,30 @@ export class Backend{
   }
   const names=await resolveObservedNames([],{},this.rpc.bind(this),[...members.keys()]);
   return {members:[...members.values()].map(m=>({...m,displayName:names.get(m.userId)??null})),returned:members.size,partial,endReason,pages,source:"group_member_list"};
+ }
+ async removalTarget(g,userId){
+  requireThat(g.id===this.policy.groupId,"GROUP_NOT_APPROVED");
+  const uid=id(userId);requireThat(uid!==this.policy.owner,"CANNOT_REMOVE_SELF");
+  const roster=await this.groupMembers(g,200,true);
+  const self=roster.members.find(m=>m.userId===this.policy.owner);
+  requireThat(self&&(self.canKick===true||(self.isAdmin===true&&self.canKick!==false)),"KICK_PERMISSION_UNVERIFIED");
+  const target=roster.members.find(m=>m.userId===uid);
+  requireThat(target,"MEMBER_NOT_VERIFIED");
+  requireThat(target.isAdmin!==true,"PROTECTED_ADMIN_TARGET");
+  return {userId:uid,displayName:target.displayName??null,isAdmin:target.isAdmin??null};
+ }
+ async removeMember(g,userId,authorize=()=>{}){
+  const target=await this.removalTarget(g,userId);
+  authorize();
+  const rid=(randomBytes(8).readBigUInt64BE()&((1n<<63n)-1n)||1n).toString();
+  let stage="kick_rpc";
+  try{
+   await this.rpc("bale.groups.v1.Groups","KickUser","KickUser","DefaultResponse",{group_peer:{group_id:Number(g.id),access_hash:g.accessHash},user:{uid:Number(target.userId),access_hash:"1"},rid,optimizations:[]});
+   stage="roster_verification";
+   const roster=await this.groupMembers(g,200);
+   if(roster.members.some(m=>m.userId===target.userId))return {status:"delivery_unknown",userId:target.userId,diagnostics:{stage,error:"MEMBER_STILL_OBSERVED"}};
+   return {status:roster.partial?"removal_acknowledged":"removal_verified",userId:target.userId,verification:roster.partial?"absent_from_partial_roster":"absent_from_returned_complete_roster"};
+  }catch(e){return {status:"delivery_unknown",userId:target.userId,diagnostics:{stage,error:e instanceof SafeError?e.code:"UNCLASSIFIED_NATIVE_ERROR"}};}
  }
  async groupInfo(g){
   // The dialog allowlist remains the source of authorization. Never accept
