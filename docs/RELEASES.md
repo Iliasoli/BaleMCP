@@ -25,3 +25,7 @@ The poll creation RPC was acknowledged live but no poll appeared in the group. T
 ## V1.1.3 — Explicit SWA replies
 
 The new `bale_reply_swa` tool accepts one explicit current human request starting with `SWA reply`, for an exact message in the already-enrolled group. Enable separately with `node server.mjs --enable-swa-replies`, then type `ENABLE SWA REPLIES` locally after enabling send and SWA. Disable with `--disable-swa-replies`; disabling send or SWA also disables SWA replies. The tool skips the application draft step, not host approvals. Host must verify command provenance; the server cannot authenticate a userCommand string itself. No autonomous replies, no blanket authorization, no poll/reaction bypass. Exact target verification, shared duplicate journal, 30-second write cooldown and no uncertain retry remain unchanged. Four new policy tests. Live testing pending.
+
+## V1.1.4 — Punctuation-tolerant SWA commands
+
+The shared anchored uppercase `SWA` regex accepts whitespace, comma, colon, semicolon, Persian punctuation and dashes. Dictated `SWA comma reply ...` is also recognized. Explicit reply verbs (reply, answer, respond, جواب, پاسخ) route to `bale_reply_swa`; plain sends continue to use `bale_send_swa`. Embedded or quoted authorization and empty commands are rejected. Local opt-ins, host permissions, exact group/target checks, shared rate limits and approval requirements for other writes remain unchanged. Two new regression tests; live deployment pending.
