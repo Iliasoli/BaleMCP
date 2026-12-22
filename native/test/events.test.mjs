@@ -1,0 +1,15 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {EventMonitor,eventDefinition} from "../events.mjs";
+const now=1797924000000,policy={groupId:"100",owner:"10",alias:"school"};
+const row=(rid="5",sender_uid=20,date=now)=>({rid,date,sender_uid,message:{text_message:{text:"Hello"}}});
+const update=(r=row(),peer={type:2,id:100})=>({update:{composed_update:{message:{...r,peer}}}});
+const make=()=>new EventMonitor(policy,{now:()=>now,hash:s=>s});
+function backend(r=row()){return {ready:true,group:async()=>({id:"100"}),target:async()=>({row:r,names:new Map([["20","Test"]])})};}
+test("verified event with stable id and payload",async()=>{const m=make();m.ingest(update());await m.flush(backend());const e=m.recent().events[0];assert.equal(e.name,eventDefinition.name);assert.equal(e.data.text,"Hello");assert.equal(e.data.alias,"school");assert.equal(e.data.messageRef,"5|"+now);assert.equal(e.data.senderName,"Test");assert.equal(m.status().verified,1);});
+test("reject other groups, private chats, self and old messages",()=>{const m=make();for(const x of [update(row(),{type:2,id:101}),update(row(),{type:1,id:100}),update(row("6",10)),update(row("7",20,now-1)),{}])m.ingest(x);assert.equal(m.pending.size,0);});
+test("deduplicate native updates before and after verification",async()=>{const m=make();m.ingest(update());m.ingest(update());await m.flush(backend());m.ingest(update());await m.flush(backend());assert.equal(m.status().verified,1);});
+test("reject mismatched history and unverified group",async()=>{const m=make();m.ingest(update());await m.flush(backend(row("8")));assert.equal(m.recent().events.length,0);m.ingest(update());await m.flush({...backend(),group:async()=>({id:"999"})});assert.equal(m.recent().events.length,0);assert.equal(m.status().errors,1);});
+test("bounded buffer and stop clears memory",()=>{const m=make();for(let i=1;i<=110;i++)m.ingest(update(row(String(i))));assert.equal(m.pending.size,100);assert.equal(m.status().dropped,10);m.stop();m.ingest(update());assert.equal(m.pending.size,0);assert.equal(m.status().enabled,false);});
+test("retention prunes events and queued candidates",async()=>{let clock=now;const m=new EventMonitor(policy,{now:()=>clock,hash:s=>s});m.ingest(update());await m.flush(backend());m.ingest(update(row("6")));clock+=16*60*1000;assert.equal(m.recent().events.length,0);assert.equal(m.status().pending,0);});
+test("no text event for nontext or own history message",async()=>{const m=make();m.ingest(update());await m.flush(backend({...row(),message:{}}));m.ingest(update());await m.flush(backend(row("5",10)));assert.equal(m.recent().events.length,0);});

@@ -13,8 +13,9 @@ export class Backend{
   await this.close();
   const ws=new this.WS(this.session.token,{timeoutSeconds:15});
   this.ws=ws;
-  ws.on("error",()=>{this.ready=false;});
-  ws.on("close",()=>{this.ready=false;});
+  ws.on("update",update=>{if(this.ws===ws&&this.onUpdate)try{this.onUpdate(update);}catch{}});
+  ws.on("error",()=>{if(this.ws===ws)this.ready=false;});
+  ws.on("close",()=>{if(this.ws===ws)this.ready=false;});
   try{await timeout(ws.start(),20000);this.ready=true;}catch(e){await this.close();throw new SafeError("BALE_CONNECTION_FAILED");}
  }
  async close(){const ws=this.ws;this.ws=null;this.ready=false;if(ws)await timeout(ws.stop(),1500).catch(()=>{});}
