@@ -6,22 +6,37 @@ import {requireThat,SafeError,long,refOf,id} from "./policy.mjs";
 
 export const IMAGE_LIMIT=1000000; // strictly below one decimal MB
 const MIMES=new Set(["image/jpeg","image/png","image/webp"]);
-const fileId=v=>{const s=String(v??"");requireThat(/^[1-9][0-9]{0,18}$/.test(s)&&BigInt(s)<(1n<<63n),"IMAGE_FILE_ID_INVALID");return s;};
-export function imageDescriptor(row,{channelId=null}={}){
+// DocumentMessage uses signed int64 on the wire, FileLocation uses uint64.
+export function imageFileId(v){
+ requireThat(typeof v==="string"||typeof v==="bigint"||Number.isSafeInteger(v),"IMAGE_FILE_ID_INVALID");
+ const s=String(v);requireThat(/^-?[0-9]{1,20}$/.test(s),"IMAGE_FILE_ID_INVALID");
+ const n=BigInt(s);
+ requireThat(n!==0n&&n>=-(1n<<63n)&&n<(1n<<64n),"IMAGE_FILE_ID_INVALID");
+ return BigInt.asUintN(64,n).toString();
+}
+function imageAccessHash(v){
+ requireThat(typeof v==="string"||typeof v==="bigint"||Number.isSafeInteger(v),"IMAGE_ACCESS_HASH_INVALID");
+ try{return long(v);}catch{throw new SafeError("IMAGE_ACCESS_HASH_INVALID");}
+}
+export function inspectImage(row,{channelId=null}={}){
  const d=row?.message?.document_message;
- if(!d)return null;
- const mimeType=d.mime_type==="image/jpg"?"image/jpeg":d.mime_type;
- if(!MIMES.has(mimeType)||d.ext?.document_ex_video||d.ext?.document_ex_gif||d.ext?.document_ex_voice||d.ext?.document_ex_audio)return null;
+ if(!d)return {reason:"not_document",descriptor:null};
+ const mime=typeof d.mime_type==="string"?d.mime_type.trim().toLowerCase():"";
+ const mimeType=mime==="image/jpg"?"image/jpeg":mime;
+ if(!MIMES.has(mimeType)||d.ext?.document_ex_video||d.ext?.document_ex_gif||d.ext?.document_ex_voice||d.ext?.document_ex_audio)return {reason:"unsupported_image_type",descriptor:null};
  const sizeBytes=d.file_size;
- if(!Number.isSafeInteger(sizeBytes)||sizeBytes<=0||sizeBytes>=IMAGE_LIMIT)return null;
+ if(!Number.isSafeInteger(sizeBytes)||sizeBytes<=0||sizeBytes>=IMAGE_LIMIT)return {reason:"image_size_invalid_or_over_limit",descriptor:null};
  try{
-  const file={file_id:fileId(d.file_id),access_hash:long(d.access_hash)};
+  const file={file_id:imageFileId(d.file_id),access_hash:imageAccessHash(d.access_hash)};
   // Anonymous channel posts can omit the sender; bind to the exact enrolled channel instead.
   const source=channelId===null?id(row.sender_uid):["channel",id(channelId),row.sender_uid===undefined||row.sender_uid===null||String(row.sender_uid)==="0"?"0":id(row.sender_uid)];
   const digest=createHash("sha256").update(JSON.stringify([refOf(row),source,file,mimeType,sizeBytes])).digest("hex");
-  return {file,digest,meta:{mimeType,sizeBytes},caption:typeof d.caption?.text==="string"?d.caption.text.slice(0,2000):""};
- }catch{return null;}
+  return {reason:"eligible",descriptor:{file,digest,meta:{mimeType,sizeBytes},caption:typeof d.caption?.text==="string"?d.caption.text.slice(0,2000):""}};
+ }catch(e){return {reason:e?.code==="IMAGE_FILE_ID_INVALID"?"invalid_file_id":e?.code==="IMAGE_ACCESS_HASH_INVALID"?"invalid_access_hash":"invalid_source_identity",descriptor:null};}
 }
+export function imageDescriptor(row,options){return inspectImage(row,options).descriptor;}
+// Safe diagnostics: never expose the file identifier or access hash.
+export function imageEligibility(row,options){const x=inspectImage(row,options);return {eligible:!!x.descriptor,reason:x.reason};}
 export function imageUrl(raw){
  let u;try{u=new URL(raw);}catch{throw new SafeError("IMAGE_URL_REJECTED");}
  requireThat(u.protocol==="https:"&&!u.port&&!u.username&&!u.password&&!u.hash&&/^file-gw[a-z0-9-]*\.ble\.ir$/i.test(u.hostname)&&u.href.length<=4096,"IMAGE_URL_REJECTED");
@@ -70,7 +85,7 @@ export async function readEventImage({backend,g,event,digest,download=downloadIm
  requireThat(d&&d.digest===digest,"IMAGE_SOURCE_CHANGED");
  const reply=await backend.rpc("ai.bale.server.Files","GetNasimFileUrl","GetNasimFileUrl","GetNasimFileUrl",{file:{...d.file,file_storage_version:{value:1}}});
  const location=reply?.file_url;
- requireThat(location&&typeof location.url==="string"&&(location.file_id===undefined||String(location.file_id)===d.file.file_id),"IMAGE_LOCATION_UNVERIFIED");
+ requireThat(location&&typeof location.url==="string"&&(location.file_id===undefined||imageFileId(location.file_id)===d.file.file_id),"IMAGE_LOCATION_UNVERIFIED");
  const url=imageUrl(location.url);
  const bytes=await download(url.href,d.meta.sizeBytes);
  requireThat(Buffer.isBuffer(bytes)&&bytes.length===d.meta.sizeBytes&&bytes.length<IMAGE_LIMIT,"IMAGE_SIZE_MISMATCH");

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {EventMonitor,eventDefinition} from "../events.mjs";
+import {LatencyTrace} from "../latency.mjs";
 const now=1797924000000,policy={groupId:"100",owner:"10",alias:"school"};
 const row=(rid="5",sender_uid=20,date=now)=>({rid,date,sender_uid,message:{text_message:{text:"Hello"}}});
 const update=(r=row(),peer={type:2,id:100})=>({update:{composed_update:{message:{...r,peer}}}});
@@ -43,4 +44,19 @@ test("private notifications require exact personal peer and incoming sender, nev
 test("private history verification rejects a different sender",async()=>{
  const m=new EventMonitor({...policy,groupId:"20",privateOnly:true},{now:()=>now,hash:s=>s});
  m.ingest(update(row(),{type:1,id:20}));await m.flush({...backend(row("5",21)),group:async()=>({id:"20"})});assert.equal(m.recent().events.length,0);
+});
+
+test("signed JPEG file ID verifies and emits image metadata for a small incoming group photo",async()=>{
+ const trace=new LatencyTrace(()=>now),m=new EventMonitor({...policy,eventImages:true},{now:()=>now,hash:s=>s,trace});
+ const photo={...row(),message:{document_message:{file_id:"-1234567890123456789",access_hash:"123",file_size:60474,mime_type:"image/jpeg"}}};
+ let delivered=0;m.onEvent=()=>delivered++;
+ m.ingest(update(photo));await m.flush(backend(photo));
+ assert.equal(delivered,1);assert.deepEqual(m.recent().events[0].data.image,{mimeType:"image/jpeg",sizeBytes:60474});
+ assert.equal(trace.status().events[0].imageOutcome,"eligible");assert.equal(trace.status().events[0].verificationOutcome,"verified");
+});
+test("ineligible image leaves a content-free rejection reason without emitting an event",async()=>{
+ const trace=new LatencyTrace(()=>now),m=new EventMonitor({...policy,eventImages:true},{now:()=>now,hash:s=>s,trace});
+ const photo={...row(),message:{document_message:{file_id:"0",access_hash:"123",file_size:60474,mime_type:"image/jpeg"}}};
+ m.ingest(update(photo));await m.flush(backend(photo));
+ assert.equal(m.recent().events.length,0);assert.equal(trace.status().events[0].imageOutcome,"invalid_file_id");assert.equal(trace.status().events[0].verificationOutcome,"unsupported_or_ineligible_content");
 });

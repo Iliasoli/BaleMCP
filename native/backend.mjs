@@ -1,4 +1,5 @@
 import {randomBytes} from "node:crypto";
+import {imageEligibility} from "./image-media.mjs";
 import {mentionMatches} from "./mentions.mjs";
 import {pollTarget,pollMetadata,createPayload,aggregateResult,pollMessagePayload,verifiedPollMessage,exactPollId} from "./poll.mjs";
 import {observedIds,resolveObservedNames,contentMetadata,searchRows,activity} from "./enrichment.mjs";
@@ -122,7 +123,7 @@ export class Backend{
    const v=x.containers?.find(c=>String(c.mid?.rid)===t.ref.rid&&Number(c.mid?.date)===t.ref.date)?.views?.value;
    if(v!==undefined&&/^\d+$/.test(String(v)))views=String(v);
   }catch{}
-  return {message:this.present(t.row,names),reactions,viewCount:views,readerIdentities:null,replies:recent.rows.filter(row=>exactQuote(row,t.ref,g.id)).map(row=>this.present(row,names)),replyCoverage:"latest up to 200 messages; partial"};
+  return {message:this.present(t.row,names),...(t.row.message?.document_message?{imageEligibility:imageEligibility(t.row)}:{}),reactions,viewCount:views,readerIdentities:null,replies:recent.rows.filter(row=>exactQuote(row,t.ref,g.id)).map(row=>this.present(row,names)),replyCoverage:"latest up to 200 messages; partial"};
  }
  async groupMembers(g,limit=100,moderation=false,neededRoles=null){
   requireThat(g.id===this.policy.groupId,"GROUP_NOT_APPROVED");

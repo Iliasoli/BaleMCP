@@ -1,5 +1,5 @@
 import {createHash} from "node:crypto";
-import {imageDescriptor,IMAGE_LIMIT} from "./image-media.mjs";
+import {inspectImage,IMAGE_LIMIT} from "./image-media.mjs";
 import {contentMetadata} from "./enrichment.mjs";
 import {id,refOf,parseRef,requireThat} from "./policy.mjs";
 const MAX=100, TTL=15*60*1000;
@@ -41,19 +41,21 @@ export class EventMonitor{
    try{
     this.trace?.mark(this.eventId(ref),"verifyStartedAt");
     const t=await backend.target(g,ref),row=t.row;
-    if(refOf(row)!==ref||(!this.policy.channelOnly&&id(row.sender_uid)===this.policy.owner)||(this.policy.privateOnly&&id(row.sender_uid)!==this.policy.groupId))continue;
+    if(refOf(row)!==ref||(!this.policy.channelOnly&&id(row.sender_uid)===this.policy.owner)||(this.policy.privateOnly&&id(row.sender_uid)!==this.policy.groupId)){this.trace?.verificationOutcome?.(this.eventId(ref),"source_mismatch");continue;}
     const value=row.message?.text_message?.text;
-    const photo=this.policy.eventImages===true&&!this.policy.privateOnly?imageDescriptor(row,{channelId:this.policy.channelOnly?this.policy.groupId:null}):null;
+    const inspection=this.policy.eventImages===true&&!this.policy.privateOnly?inspectImage(row,{channelId:this.policy.channelOnly?this.policy.groupId:null}):{reason:"images_disabled",descriptor:null};
+    const photo=inspection.descriptor;
+    if(row.message?.document_message)this.trace?.imageOutcome?.(this.eventId(ref),inspection.reason);
     const channelContent=this.policy.channelOnly||this.policy.privateOnly?contentMetadata(row):null;
-    if(!photo&&!channelContent&&(typeof value!=="string"||!value.trim()))continue;
+    if(!photo&&!channelContent&&(typeof value!=="string"||!value.trim())){this.trace?.verificationOutcome?.(this.eventId(ref),"unsupported_or_ineligible_content");continue;}
     if(!this.active)break;
     const event={eventId:this.eventId(ref),name:eventDefinition.name,timestamp:new Date(parseRef(ref).date).toISOString(),data:{alias:this.policy.alias,messageRef:ref,senderName:this.policy.channelOnly||this.policy.privateOnly?null:t.names.get(String(row.sender_uid))??null,text:photo?photo.caption:channelContent?(typeof value==="string"?value:channelContent.caption??channelContent.preview??channelContent.question??"").slice(0,2000):value.slice(0,2000),...(channelContent?{sourceKind:this.policy.privateOnly?"private":"channel",contentKind:channelContent.kind}:{}),...(photo?{image:photo.meta}:{})},cursor:null};
     if(photo)Object.defineProperty(event,"imageDigest",{value:photo.digest,enumerable:false});
     this.seen.set(ref,this.now());while(this.seen.size>1000)this.seen.delete(this.seen.keys().next().value);
     this.events.push(event);if(this.events.length>MAX){this.events.shift();this.dropped++;}
-    this.verified++;this.trace?.mark(event.eventId,"verifiedAt");
+    this.verified++;this.trace?.mark(event.eventId,"verifiedAt");this.trace?.verificationOutcome?.(event.eventId,"verified");
     if(this.onEvent)this.onEvent(event);
-   }catch{this.errors++;this.dropped++;}
+   }catch(e){this.trace?.verificationOutcome?.(this.eventId(ref),e?.code==="MESSAGE_NOT_FOUND_IN_GROUP"?"history_message_not_found":"verification_error");this.errors++;this.dropped++;}
   }
  }
  status(){this.prune();return {enabled:this.active,imagesEnabled:this.policy.eventImages===true,maxImageBytesExclusive:IMAGE_LIMIT,startedAt:new Date(this.started).toISOString(),pending:this.pending.size,buffered:this.events.length,verified:this.verified,dropped:this.dropped,errors:this.errors,lastCheck:this.lastCheck===null?null:new Date(this.lastCheck).toISOString(),retentionSeconds:TTL/1000,replay:false,delivery:"local_only",automaticReplies:false};}

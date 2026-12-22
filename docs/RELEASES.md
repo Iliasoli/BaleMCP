@@ -1,3 +1,9 @@
+# V2.4.1 Native — image verification hotfix
+
+Exact signed/unsigned file ID normalization and content-free eligibility diagnostics. No replay or scope changes. Four new regression cases. Final suite and live download require verification.
+
+---
+
 # V2.4.0 Native — scoped private conversation notifications
 
 Up to five individually opted-in existing personal dialogs. Separate read-only event monitors and subscriptions, exact peer/sender verification, bounded new incoming text/caption notifications, no private writes, images or replay. Original group/channel settings preserved. Host schema refresh and live verification required. Six new tests; final suite not run here.

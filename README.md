@@ -4,7 +4,7 @@
 
 # BaleMCP V2.3 Native
 
-[![Version](https://img.shields.io/badge/version-2.4.0-137d69?style=flat-square)](native/package.json)
+[![Version](https://img.shields.io/badge/version-2.4.1-137d69?style=flat-square)](native/package.json)
 [![Status](https://img.shields.io/badge/status-public%20prerelease-d97706?style=flat-square)](#verification)
 [![Tools](https://img.shields.io/badge/MCP-50%20tools-0f766e?style=flat-square)](#tool-reference)
 [![Node](https://img.shields.io/badge/Node.js-22%2B-43853d?style=flat-square)](https://nodejs.org/)
@@ -16,7 +16,7 @@
 
 </div>
 
-> **2.4.0 Native · 50 tools.** Up to five individually approved read-only private conversations. Adds opt-in channel images and explicit event/subscription diagnostics. Adds one optional read-only channel for Dot notifications. Experimental scoped fallback for a member missing from a malformed roster. Adds opt-in incoming image reading for Dot (under 1 MB). Roster hotfix: skips malformed IDs, continues valid pagination, and reports invalid record counts without claiming complete coverage. See the [queue and moderation guide](native/QUEUE-AND-MODERATION.md) for current capabilities and installation. Experimental source release; full release validation and live moderation tests pending.
+> **2.4.1 Native · 50 tools.** Image ID normalization and verification diagnostics. Up to five individually approved read-only private conversations. Adds opt-in channel images and explicit event/subscription diagnostics. Adds one optional read-only channel for Dot notifications. Experimental scoped fallback for a member missing from a malformed roster. Adds opt-in incoming image reading for Dot (under 1 MB). Roster hotfix: skips malformed IDs, continues valid pagination, and reports invalid record counts without claiming complete coverage. See the [queue and moderation guide](native/QUEUE-AND-MODERATION.md) for current capabilities and installation. Experimental source release; full release validation and live moderation tests pending.
 
 [راهنمای گارد فارسی گروه](native/GUARD.fa.md) · Optional official bot for Persian commands. Reply with `بن` to ban a member or `سکوت ۱۰۰۰` to remove their new messages for 1,000 minutes. `قفل گروه` removes new messages from ordinary members after delivery.
 
@@ -295,3 +295,7 @@ While the server and tunnel are stopped, use `node server.mjs --add-private-chat
 Each enrolled conversation has its own read-only monitor, exact peer and sender verification, and separate `bale.message.created` subscription. Incoming text/captions (up to 2,000 characters) and attachment kinds are available, with `data.sourceKind:"private"`. No private image downloads, historical replay, arbitrary contact lookup, private sends, reactions, moderation, or auto-replies. The existing group and channel subscriptions and image permissions are unchanged. Bot dialogs and unverified peers are excluded. Group and channel capabilities are not granted to private aliases.
 
 After restart run `node events-smoke.mjs school schoolchannel family` using your actual aliases. Refresh host event discovery and create a separate Dot subscription per newly approved alias. The local schema can be correct while the host still has cached metadata; this release does not bypass host validation. All 50 MCP tools remain; `bale_recent_events`, `bale_approved_chats` and `bale_event_status` report the new approved sources. Live personal-dialog discovery and event delivery require verification.
+
+## V2.4.1 — image verification hotfix
+
+Normalize signed int64 document file IDs into their exact uint64 file-location representation, without rounding unsafe JavaScript numbers. Verify the returned file ID using the same normalization. The existing size, MIME signature, source and download protections remain. Event diagnostics now expose only bounded verification and image eligibility reason codes; no file identifiers, hashes or signed URLs. For an exact group message, `bale_message_details` includes `imageEligibility` for document attachments. A historical message's eligibility does not create a new event; no replay or arbitrary image access is enabled. Existing private chat and channel permissions are unchanged. Test a new incoming image after restarting. Live image retrieval remains unverified.

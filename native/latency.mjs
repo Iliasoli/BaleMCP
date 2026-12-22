@@ -10,6 +10,8 @@ export class LatencyTrace{
   while(this.rows.size>MAX)this.rows.delete(this.rows.keys().next().value);
  }
  mark(id,stage){const r=this.rows.get(id);if(r&&["verifyStartedAt","verifiedAt","webhookQueuedAt","webhookAccessStartedAt","webhookAcceptedAt"].includes(stage)&&r[stage]===undefined)r[stage]=this.now();}
+ verificationOutcome(id,outcome){const r=this.rows.get(id);if(r&&["source_mismatch","unsupported_or_ineligible_content","verified","history_message_not_found","verification_error"].includes(outcome))r.verificationOutcome=outcome;}
+ imageOutcome(id,outcome){const r=this.rows.get(id);if(r&&["eligible","not_document","unsupported_image_type","image_size_invalid_or_over_limit","invalid_file_id","invalid_access_hash","invalid_source_identity","images_disabled"].includes(outcome))r.imageOutcome=outcome;}
  webhookStart(id){const r=this.rows.get(id);if(!r)return;r.webhookAttempts++;r.webhookFirstPostAt??=this.now();r.webhookLastPostAt=this.now();}
  webhookEnd(id,status){const r=this.rows.get(id);if(!r)return;r.webhookLastResponseAt=this.now();r.webhookLastStatus=Number.isInteger(status)&&status>=100&&status<=599?status:null;if(status>=200&&status<300)this.mark(id,"webhookAcceptedAt");}
  beginReply(id){this.prune();const r=this.rows.get(id);if(!r)return null;const a={receivedAt:this.now()};r.replies.push(a);if(r.replies.length>3)r.replies.shift();return a;}

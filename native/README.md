@@ -1,6 +1,6 @@
 # BaleMCP V2 Native Ultimate — deployment and operations
 
-For **2.4.0 Native**, follow the [queue and moderation guide](QUEUE-AND-MODERATION.md). It supersedes the earlier beta limits below. Checking out an older release tag removes the new tools.
+For **2.4.1 Native**, follow the [queue and moderation guide](QUEUE-AND-MODERATION.md). It supersedes the earlier beta limits below. Checking out an older release tag removes the new tools.
 
 The historical installation examples below originated in V2.0.0; stay on the Native 2.3 checkout for the current tool set. Start read-only and enable only capabilities you need. See the [root README](../README.md) for verified features and limits.
 
@@ -242,3 +242,7 @@ While the server and tunnel are stopped, use `node server.mjs --add-private-chat
 Each enrolled conversation has its own read-only monitor, exact peer and sender verification, and separate `bale.message.created` subscription. Incoming text/captions (up to 2,000 characters) and attachment kinds are available, with `data.sourceKind:"private"`. No private image downloads, historical replay, arbitrary contact lookup, private sends, reactions, moderation, or auto-replies. The existing group and channel subscriptions and image permissions are unchanged. Bot dialogs and unverified peers are excluded. Group and channel capabilities are not granted to private aliases.
 
 After restart run `node events-smoke.mjs school schoolchannel family` using your actual aliases. Refresh host event discovery and create a separate Dot subscription per newly approved alias. The local schema can be correct while the host still has cached metadata; this release does not bypass host validation. All 50 MCP tools remain; `bale_recent_events`, `bale_approved_chats` and `bale_event_status` report the new approved sources. Live personal-dialog discovery and event delivery require verification.
+
+## V2.4.1 — image verification hotfix
+
+Normalize signed int64 document file IDs into their exact uint64 file-location representation, without rounding unsafe JavaScript numbers. Verify the returned file ID using the same normalization. The existing size, MIME signature, source and download protections remain. Event diagnostics now expose only bounded verification and image eligibility reason codes; no file identifiers, hashes or signed URLs. For an exact group message, `bale_message_details` includes `imageEligibility` for document attachments. A historical message's eligibility does not create a new event; no replay or arbitrary image access is enabled. Existing private chat and channel permissions are unchanged. Test a new incoming image after restarting. Live image retrieval remains unverified.

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {imageDescriptor,imageUrl,publicImageAddress,imageMime,readEventImage,IMAGE_LIMIT} from "../image-media.mjs";
+import {imageDescriptor,imageUrl,publicImageAddress,imageMime,readEventImage,IMAGE_LIMIT,imageFileId,imageEligibility} from "../image-media.mjs";
 const bytes=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=","base64");
 const row={rid:"5",date:1797924000000,sender_uid:20,message:{document_message:{file_id:"71",access_hash:"123",file_size:bytes.length,mime_type:"image/png"}}};
 const event={data:{alias:"school",messageRef:"5|1797924000000",image:{mimeType:"image/png",sizeBytes:bytes.length}}},g={id:"100"};
@@ -26,3 +26,24 @@ test("changed sources, size mismatches and mislabeled bytes are rejected",async(
 });
 
 test("channel image requires opt-in and the exact enrolled channel; anonymous posts work",async()=>{const post={...row,sender_uid:0};const c={id:"200",alias:"schoolchannel",images:true};const b=fixture();b.policy.channel=c;b.target=async()=>({row:post});const evt={data:{...event.data,alias:c.alias,sourceKind:"channel"}};const digest=imageDescriptor(post,{channelId:c.id}).digest;const input={backend:b,g:{id:"200"},event:evt,digest,download:async()=>bytes};assert.equal((await readEventImage(input)).image.type,"image");assert.equal(imageDescriptor(post),null);assert.notEqual(digest,imageDescriptor(post,{channelId:"201"}).digest);await assert.rejects(readEventImage({...input,g:{id:"201"}}),/CHANNEL_IMAGE_NOT_APPROVED/);await assert.rejects(readEventImage({...input,event:{data:{...evt.data,alias:"wrong"}}}),/CHANNEL_IMAGE_NOT_APPROVED/);c.images=false;await assert.rejects(readEventImage(input),/CHANNEL_IMAGE_NOT_APPROVED/);});
+
+test("signed document int64 IDs are converted exactly into unsigned file location IDs",async()=>{
+ const signed="-9223372036854775808",unsigned="9223372036854775808";
+ assert.equal(imageFileId(signed),unsigned);
+ assert.equal(imageFileId("-1"),"18446744073709551615");
+ assert.equal(imageFileId(unsigned),unsigned);
+ for(const bad of [0,"0","18446744073709551616","-9223372036854775809",Number.MAX_SAFE_INTEGER+1])assert.throws(()=>imageFileId(bad),/IMAGE_FILE_ID_INVALID/);
+ const post={...row,message:{document_message:{...row.message.document_message,file_id:signed}}};
+ const b=fixture();b.target=async()=>({row:post});
+ b.rpc=async(s,m,q,r,p)=>{assert.equal(p.file.file_id,unsigned);return {file_url:{file_id:signed,url:"https://file-gw1.ble.ir/image?sig=test"}};};
+ const result=await readEventImage({backend:b,g,event,digest:imageDescriptor(post).digest,download:async()=>bytes});
+ assert.equal(result.image.type,"image");
+});
+test("image eligibility diagnostics never expose access hashes or file IDs",()=>{
+ const doc=row.message.document_message;
+ for(const [patch,reason] of [[{file_id:0},"invalid_file_id"],[{access_hash:undefined},"invalid_access_hash"],[{file_size:1000000},"image_size_invalid_or_over_limit"],[{mime_type:"application/pdf"},"unsupported_image_type"]]){
+  const result=imageEligibility({...row,message:{document_message:{...doc,...patch}}});
+  assert.deepEqual(result,{eligible:false,reason});assert.ok(!JSON.stringify(result).includes(doc.access_hash));
+ }
+ assert.deepEqual(imageEligibility({...row,message:{document_message:{...doc,mime_type:"IMAGE/PNG"}}}),{eligible:true,reason:"eligible"});
+});
