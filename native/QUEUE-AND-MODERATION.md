@@ -1,4 +1,4 @@
-# BaleMCP Native 2.3.4
+# BaleMCP Native 2.3.5
 
 The native server exposes 50 tools in one locally enrolled group. Native 2.3 supports `messageRef` in `bale_prepare_mentions` to select a single sender without a display name. Use `bale_guard_help` for the [optional Persian guard](GUARD.fa.md). The native approval rules below apply to the MCP server. The separate bot runs only when explicitly configured and started. Live Bale writes still need validation in a consenting test group.
 

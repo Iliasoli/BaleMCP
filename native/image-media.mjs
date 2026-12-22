@@ -7,7 +7,7 @@ import {requireThat,SafeError,long,refOf,id} from "./policy.mjs";
 export const IMAGE_LIMIT=1000000; // strictly below one decimal MB
 const MIMES=new Set(["image/jpeg","image/png","image/webp"]);
 const fileId=v=>{const s=String(v??"");requireThat(/^[1-9][0-9]{0,18}$/.test(s)&&BigInt(s)<(1n<<63n),"IMAGE_FILE_ID_INVALID");return s;};
-export function imageDescriptor(row){
+export function imageDescriptor(row,{channelId=null}={}){
  const d=row?.message?.document_message;
  if(!d)return null;
  const mimeType=d.mime_type==="image/jpg"?"image/jpeg":d.mime_type;
@@ -16,7 +16,9 @@ export function imageDescriptor(row){
  if(!Number.isSafeInteger(sizeBytes)||sizeBytes<=0||sizeBytes>=IMAGE_LIMIT)return null;
  try{
   const file={file_id:fileId(d.file_id),access_hash:long(d.access_hash)};
-  const digest=createHash("sha256").update(JSON.stringify([refOf(row),id(row.sender_uid),file,mimeType,sizeBytes])).digest("hex");
+  // Anonymous channel posts can omit the sender; bind to the exact enrolled channel instead.
+  const source=channelId===null?id(row.sender_uid):["channel",id(channelId),row.sender_uid===undefined||row.sender_uid===null||String(row.sender_uid)==="0"?"0":id(row.sender_uid)];
+  const digest=createHash("sha256").update(JSON.stringify([refOf(row),source,file,mimeType,sizeBytes])).digest("hex");
   return {file,digest,meta:{mimeType,sizeBytes},caption:typeof d.caption?.text==="string"?d.caption.text.slice(0,2000):""};
  }catch{return null;}
 }
@@ -58,10 +60,13 @@ export async function downloadImage(raw,expected){
  });
 }
 export async function readEventImage({backend,g,event,digest,download=downloadImage}){
- requireThat(g.id===backend.policy.groupId&&event.data.alias===backend.policy.alias,"GROUP_NOT_APPROVED");
+ const channel=event.data.sourceKind==="channel";
+ const c=backend.policy.channel;
+ if(channel){requireThat(c&&c.images===true&&c.id!==backend.policy.groupId&&g.id===c.id&&event.data.alias===c.alias,"CHANNEL_IMAGE_NOT_APPROVED");}
+ else requireThat(g.id===backend.policy.groupId&&event.data.alias===backend.policy.alias,"GROUP_NOT_APPROVED");
  const t=await backend.target(g,event.data.messageRef,false);
- requireThat(refOf(t.row)===event.data.messageRef&&id(t.row.sender_uid)!==backend.policy.owner,"IMAGE_SOURCE_CHANGED");
- const d=imageDescriptor(t.row);
+ requireThat(refOf(t.row)===event.data.messageRef&&(channel||id(t.row.sender_uid)!==backend.policy.owner),"IMAGE_SOURCE_CHANGED");
+ const d=imageDescriptor(t.row,{channelId:channel?c.id:null});
  requireThat(d&&d.digest===digest,"IMAGE_SOURCE_CHANGED");
  const reply=await backend.rpc("ai.bale.server.Files","GetNasimFileUrl","GetNasimFileUrl","GetNasimFileUrl",{file:{...d.file,file_storage_version:{value:1}}});
  const location=reply?.file_url;
@@ -70,5 +75,5 @@ export async function readEventImage({backend,g,event,digest,download=downloadIm
  const bytes=await download(url.href,d.meta.sizeBytes);
  requireThat(Buffer.isBuffer(bytes)&&bytes.length===d.meta.sizeBytes&&bytes.length<IMAGE_LIMIT,"IMAGE_SIZE_MISMATCH");
  requireThat(imageMime(bytes)===d.meta.mimeType,"IMAGE_TYPE_MISMATCH");
- return {metadata:{messageRef:event.data.messageRef,...d.meta},image:{type:"image",mimeType:d.meta.mimeType,data:bytes.toString("base64")}};
+ return {metadata:{alias:event.data.alias,messageRef:event.data.messageRef,...(channel?{sourceKind:"channel"}:{}),...d.meta},image:{type:"image",mimeType:d.meta.mimeType,data:bytes.toString("base64")}};
 }

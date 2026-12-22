@@ -30,6 +30,7 @@ test("group and channel subscriptions are isolated and access rechecked for the 
  const groupSub=await manager.subscribe(params);
  const channelSub=await manager.subscribe({...params,arguments:{alias:"news"}});
  assert.notEqual(groupSub.id,channelSub.id);
+ assert.deepEqual(manager.status().subscriptionsByAlias,{school:1,news:1});assert.equal(manager.subscriptionCount("news"),1);assert.equal(manager.subscriptionCount("other"),0);
  assert.deepEqual(manager.list().events[0].inputSchema.properties.alias.enum,["school","news"]);
  manager.enqueue({...evt,eventId:"evt_channel",data:{...evt.data,alias:"news",sourceKind:"channel"}});
  assert.equal(manager.status().queued,1);

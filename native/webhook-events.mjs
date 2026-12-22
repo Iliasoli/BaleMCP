@@ -31,7 +31,7 @@ export function keyOf(secret){
  return key;
 }
 // A candidate is diagnostic only; it never grants permission or initiates DNS/network access.
-const approvedAliases=policy=>[policy.alias,...(policy.channel?[policy.channel.alias]:[])];
+export const approvedAliases=policy=>[policy.alias,...(policy.channel?[policy.channel.alias]:[])];
 export function candidateCallbackHost(p,policy){
  try{
   if(!policy.eventMonitor||!exact(p,["name","arguments","delivery","cursor","ttlMs"])||p.name!==eventDefinition.name||!exact(p.arguments,["alias"])||!approvedAliases(policy).includes(p.arguments.alias)||!exact(p.delivery,["mode","url","secret"])||p.delivery.mode!=="webhook")return null;
@@ -142,7 +142,8 @@ export class WebhookEvents{
   q.attempt++;if((status===0||status===429||status>=500)&&q.attempt<3){q.next=this.now()+2000*2**q.attempt;return;}
   this.queue.splice(index,1);this.failed++;this.lastError=status?"http_"+status:this.lastError;
  }
- status(){this.prune();return {subscriptions:this.subs.size,queued:this.queue.length,delivered:this.delivered,failed:this.failed,dropped:this.dropped,lastError:this.lastError,callbackHostConfigured:!!this.policy.eventCallbackHost,subscriptionAttempts:this.subscriptionAttempts,lastSubscription:this.lastSubscription};}
+ subscriptionCount(alias){this.prune();return [...this.subs.values()].filter(s=>s.alias===alias).length;}
+ status(){this.prune();return {eventAliases:approvedAliases(this.policy),subscriptionsByAlias:Object.fromEntries(approvedAliases(this.policy).map(alias=>[alias,this.subscriptionCount(alias)])),subscriptions:this.subs.size,queued:this.queue.length,delivered:this.delivered,failed:this.failed,dropped:this.dropped,lastError:this.lastError,callbackHostConfigured:!!this.policy.eventCallbackHost,subscriptionAttempts:this.subscriptionAttempts,lastSubscription:this.lastSubscription};}
  hasDelivered(eventId){this.prune();return [...this.deliveredKeys.values()].some(v=>v.eventId===eventId);}
  clearQueue(){this.queue=[];this.deliveredKeys.clear();}
 }

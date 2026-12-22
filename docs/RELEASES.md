@@ -1,3 +1,9 @@
+# V2.3.5 Native — channel images and event diagnostics
+
+Independent local channel-image permission; anonymous channel posts supported; exact event and source checks; actual MCP image content under 1 MB. Event schema smoke verifies both aliases; status distinguishes callback capability from an active per-alias subscription. Group subscription identity and writes unchanged. Host discovery refresh may still be necessary; final suite and live delivery not verified.
+
+---
+
 # V2.3.4 Native — read-only channel events
 
 One separately enrolled read-only channel; alias-isolated webhook subscriptions, native update verification, text/caption and attachment-kind notifications. Group writes, image support and experimental missing-member fallback retained. No channel sends or auto replies. Requires SDK setup if upgrading from before 2.3.3 beta. Live channel and Dot event tests pending.

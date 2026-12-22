@@ -43,11 +43,11 @@ export class EventMonitor{
     const t=await backend.target(g,ref),row=t.row;
     if(refOf(row)!==ref||(!this.policy.channelOnly&&id(row.sender_uid)===this.policy.owner))continue;
     const value=row.message?.text_message?.text;
-    const photo=this.policy.eventImages===true&&!this.policy.channelOnly?imageDescriptor(row):null;
+    const photo=this.policy.eventImages===true?imageDescriptor(row,{channelId:this.policy.channelOnly?this.policy.groupId:null}):null;
     const channelContent=this.policy.channelOnly?contentMetadata(row):null;
     if(!photo&&!channelContent&&(typeof value!=="string"||!value.trim()))continue;
     if(!this.active)break;
-    const event={eventId:this.eventId(ref),name:eventDefinition.name,timestamp:new Date(parseRef(ref).date).toISOString(),data:{alias:this.policy.alias,messageRef:ref,senderName:this.policy.channelOnly?null:t.names.get(String(row.sender_uid))??null,text:channelContent?(typeof value==="string"?value:channelContent.caption??channelContent.preview??channelContent.question??"").slice(0,2000):photo?photo.caption:value.slice(0,2000),...(channelContent?{sourceKind:"channel",contentKind:channelContent.kind}:{}),...(photo?{image:photo.meta}:{})},cursor:null};
+    const event={eventId:this.eventId(ref),name:eventDefinition.name,timestamp:new Date(parseRef(ref).date).toISOString(),data:{alias:this.policy.alias,messageRef:ref,senderName:this.policy.channelOnly?null:t.names.get(String(row.sender_uid))??null,text:photo?photo.caption:channelContent?(typeof value==="string"?value:channelContent.caption??channelContent.preview??channelContent.question??"").slice(0,2000):value.slice(0,2000),...(channelContent?{sourceKind:"channel",contentKind:channelContent.kind}:{}),...(photo?{image:photo.meta}:{})},cursor:null};
     if(photo)Object.defineProperty(event,"imageDigest",{value:photo.digest,enumerable:false});
     this.seen.set(ref,this.now());while(this.seen.size>1000)this.seen.delete(this.seen.keys().next().value);
     this.events.push(event);if(this.events.length>MAX){this.events.shift();this.dropped++;}
