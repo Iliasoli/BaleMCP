@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {authorizeEventReply,checkAutoBudget,AUTO_HOUR,AUTO_DAY,checkWriteCooldown,checkAutoBackoff,nextAutoBackoff,autoFailureNeedsBackoff,AUTO_COOLDOWN_MS,MANUAL_COOLDOWN_MS,AUTO_BACKOFF_MS,EVENT_TICK_MS} from "../auto-reply.mjs";
+import {imageDescriptor} from "../image-media.mjs";
 const now=1797924000000;
 const policy={send:true,autoReplies:true,eventMonitor:true,eventCallbackHost:"receiver.example.com",alias:"school",owner:"10"};
 const event={name:"bale.message.created",data:{alias:"school",messageRef:"5|"+now,text:"Hello"}};
@@ -38,3 +39,24 @@ test("image events cannot authorize automatic replies",()=>{assert.throws(()=>au
 test("channel events never authorize automatic replies even if their alias matches",()=>{assert.throws(()=>authorizeEventReply({...input,event:{...event,data:{...event.data,sourceKind:"channel"}}}),/CHANNEL_READ_ONLY/);});
 
 test("private source cannot authorize automatic reply",()=>{assert.throws(()=>authorizeEventReply({...input,event:{...event,data:{...event.data,sourceKind:"private"}}}),/PRIVATE_CHAT_READ_ONLY/);});
+
+const photoRow={...row,message:{document_message:{file_id:"71",access_hash:"123",file_size:60474,mime_type:"image/jpeg",caption:{text:"Question"}}}};
+const photo=imageDescriptor(photoRow);
+const photoEvent={...event,data:{...event.data,text:photo.caption,image:photo.meta},imageDigest:photo.digest,imageReadDigest:photo.digest};
+const imageInput={...input,policy:{...policy,autoImageReplies:true,eventImages:true},row:photoRow,event:photoEvent};
+test("opted-in exact retrieved image authorizes one ordinary labeled quoted text reply",()=>{
+ assert.equal(authorizeEventReply(imageInput).text,"🤖 پاسخ خودکار: Hi");
+});
+test("image reply requires independent opt-in and successful retrieval of the same digest",()=>{
+ for(const k of ["autoImageReplies","eventImages"])assert.throws(()=>authorizeEventReply({...imageInput,policy:{...imageInput.policy,[k]:false}}),/AUTO_REPLY_IMAGE_NOT_ENABLED/);
+ assert.throws(()=>authorizeEventReply({...imageInput,event:{...photoEvent,imageReadDigest:undefined}}),/AUTO_REPLY_IMAGE_NOT_READ/);
+ assert.throws(()=>authorizeEventReply({...imageInput,event:{...photoEvent,imageReadDigest:"wrong"}}),/AUTO_REPLY_IMAGE_NOT_READ/);
+});
+test("image replies reject changed file, caption, metadata, source and undelivered event",()=>{
+ for(const change of [{file_id:"72"},{caption:{text:"Changed"}},{file_size:60475}]){
+  assert.throws(()=>authorizeEventReply({...imageInput,row:{...photoRow,message:{document_message:{...photoRow.message.document_message,...change}}}}),/EVENT_CONTENT_CHANGED/);
+ }
+ assert.throws(()=>authorizeEventReply({...imageInput,delivered:false}),/EVENT_NOT_DELIVERED/);
+ for(const sourceKind of ["channel","private"])assert.throws(()=>authorizeEventReply({...imageInput,event:{...photoEvent,data:{...photoEvent.data,sourceKind}}}),/READ_ONLY/);
+ assert.throws(()=>authorizeEventReply({...imageInput,now:now+300001}),/EVENT_EXPIRED/);
+});

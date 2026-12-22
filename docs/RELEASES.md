@@ -1,3 +1,9 @@
+# V2.4.2 Native — automatic group image replies
+
+Separate local opt-in, exact successfully retrieved image digest and current source verification. Existing reply budgets, host approvals, AI labeling and read-only channel/private scopes preserved. Three new regression cases. Full suite and live image replies not verified.
+
+---
+
 # V2.4.1 Native — image verification hotfix
 
 Exact signed/unsigned file ID normalization and content-free eligibility diagnostics. No replay or scope changes. Four new regression cases. Final suite and live download require verification.

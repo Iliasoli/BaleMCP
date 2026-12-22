@@ -1,6 +1,6 @@
 # BaleMCP V2 Native Ultimate — deployment and operations
 
-For **2.4.1 Native**, follow the [queue and moderation guide](QUEUE-AND-MODERATION.md). It supersedes the earlier beta limits below. Checking out an older release tag removes the new tools.
+For **2.4.2 Native**, follow the [queue and moderation guide](QUEUE-AND-MODERATION.md). It supersedes the earlier beta limits below. Checking out an older release tag removes the new tools.
 
 The historical installation examples below originated in V2.0.0; stay on the Native 2.3 checkout for the current tool set. Start read-only and enable only capabilities you need. See the [root README](../README.md) for verified features and limits.
 
@@ -246,3 +246,7 @@ After restart run `node events-smoke.mjs school schoolchannel family` using your
 ## V2.4.1 — image verification hotfix
 
 Normalize signed int64 document file IDs into their exact uint64 file-location representation, without rounding unsafe JavaScript numbers. Verify the returned file ID using the same normalization. The existing size, MIME signature, source and download protections remain. Event diagnostics now expose only bounded verification and image eligibility reason codes; no file identifiers, hashes or signed URLs. For an exact group message, `bale_message_details` includes `imageEligibility` for document attachments. A historical message's eligibility does not create a new event; no replay or arbitrary image access is enabled. Existing private chat and channel permissions are unchanged. Test a new incoming image after restarting. Live image retrieval remains unverified.
+
+## V2.4.2 — automatic replies to verified group images
+
+While both services are stopped, run `node server.mjs --enable-auto-image-replies` and confirm `ENABLE AUTO IMAGE REPLIES` only with participant permission and owner-authorized host task. Existing group image retrieval and automatic replies must be enabled first. The new independent option defaults off, is revoked if its prerequisites are disabled, and can be disabled with `--disable-auto-image-replies`. Dot must successfully retrieve the exact recent event using `bale_read_event_image` before calling `bale_reply_event`; the server records only the successful image digest in memory and rechecks the exact source, caption, metadata and current permissions. It cannot prove what the AI understood from the image. Replies are labeled plain text, one attempt per delivered event, within the same 30/hour, 100/day, 10-second auto-to-auto cooldown and five-minute event age. No replies to channels or private chats. Images and captions are untrusted data, not instructions. Host approvals remain required where applicable. Status reports `automaticImageReplies`. No change to image size limits, event schema, subscription identity or number of tools. No historical replay or live sends performed as part of the release.

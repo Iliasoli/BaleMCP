@@ -1,16 +1,23 @@
 import {requireThat,id,refOf,parseRef,canonicalAction} from "./policy.mjs";
+import {imageDescriptor} from "./image-media.mjs";
 export const AUTO_TTL=5*60*1000,AUTO_HOUR=30,AUTO_DAY=100,AUTO_COOLDOWN_MS=10000,MANUAL_COOLDOWN_MS=30000,AUTO_BACKOFF_MS=300000,EVENT_TICK_MS=1000;
 export function authorizeEventReply({policy,event,delivered,row,text,now=Date.now()}){
  requireThat(policy.send===true&&policy.autoReplies===true&&policy.eventMonitor===true&&!!policy.eventCallbackHost,"AUTO_REPLIES_NOT_ENABLED");
  requireThat(event&&delivered===true&&event.name==="bale.message.created"&&event.data?.alias===policy.alias,"EVENT_NOT_DELIVERED");
  requireThat(event.data.sourceKind!=="channel","CHANNEL_READ_ONLY");
  requireThat(event.data.sourceKind!=="private","PRIVATE_CHAT_READ_ONLY");
- requireThat(!event.data.image,"AUTO_REPLY_IMAGE_NOT_ENABLED");
+ if(event.data.image)requireThat(policy.autoImageReplies===true&&policy.eventImages===true,"AUTO_REPLY_IMAGE_NOT_ENABLED");
  const ref=parseRef(event.data.messageRef),age=now-ref.date;
  requireThat(age>=0&&age<=AUTO_TTL,"EVENT_EXPIRED");
  requireThat(row&&refOf(row)===event.data.messageRef&&id(row.sender_uid)!==policy.owner,"EVENT_TARGET_MISMATCH");
- const source=row.message?.text_message?.text;
- requireThat(typeof source==="string"&&source.slice(0,2000)===event.data.text,"EVENT_CONTENT_CHANGED");
+ if(event.data.image){
+  requireThat(event.imageDigest&&event.imageReadDigest===event.imageDigest,"AUTO_REPLY_IMAGE_NOT_READ");
+  const d=imageDescriptor(row);
+  requireThat(d&&d.digest===event.imageDigest&&d.caption===event.data.text&&d.meta.mimeType===event.data.image.mimeType&&d.meta.sizeBytes===event.data.image.sizeBytes,"EVENT_CONTENT_CHANGED");
+ }else{
+  const source=row.message?.text_message?.text;
+  requireThat(typeof source==="string"&&source.slice(0,2000)===event.data.text,"EVENT_CONTENT_CHANGED");
+ }
  requireThat(typeof text==="string"&&text.trim().length>0&&text.length<=600&&!/[\x00-\x08\x0b-\x1f\x7f]/u.test(text),"INVALID_AUTO_REPLY_TEXT");
  return canonicalAction({kind:"reply",messageRef:event.data.messageRef,text:"🤖 پاسخ خودکار: "+text.trim()});
 }

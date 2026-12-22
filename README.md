@@ -4,7 +4,7 @@
 
 # BaleMCP V2.3 Native
 
-[![Version](https://img.shields.io/badge/version-2.4.1-137d69?style=flat-square)](native/package.json)
+[![Version](https://img.shields.io/badge/version-2.4.2-137d69?style=flat-square)](native/package.json)
 [![Status](https://img.shields.io/badge/status-public%20prerelease-d97706?style=flat-square)](#verification)
 [![Tools](https://img.shields.io/badge/MCP-50%20tools-0f766e?style=flat-square)](#tool-reference)
 [![Node](https://img.shields.io/badge/Node.js-22%2B-43853d?style=flat-square)](https://nodejs.org/)
@@ -16,7 +16,7 @@
 
 </div>
 
-> **2.4.1 Native · 50 tools.** Image ID normalization and verification diagnostics. Up to five individually approved read-only private conversations. Adds opt-in channel images and explicit event/subscription diagnostics. Adds one optional read-only channel for Dot notifications. Experimental scoped fallback for a member missing from a malformed roster. Adds opt-in incoming image reading for Dot (under 1 MB). Roster hotfix: skips malformed IDs, continues valid pagination, and reports invalid record counts without claiming complete coverage. See the [queue and moderation guide](native/QUEUE-AND-MODERATION.md) for current capabilities and installation. Experimental source release; full release validation and live moderation tests pending.
+> **2.4.2 Native · 50 tools.** Optional automatic replies to retrieved group images. Image ID normalization and verification diagnostics. Up to five individually approved read-only private conversations. Adds opt-in channel images and explicit event/subscription diagnostics. Adds one optional read-only channel for Dot notifications. Experimental scoped fallback for a member missing from a malformed roster. Adds opt-in incoming image reading for Dot (under 1 MB). Roster hotfix: skips malformed IDs, continues valid pagination, and reports invalid record counts without claiming complete coverage. See the [queue and moderation guide](native/QUEUE-AND-MODERATION.md) for current capabilities and installation. Experimental source release; full release validation and live moderation tests pending.
 
 [راهنمای گارد فارسی گروه](native/GUARD.fa.md) · Optional official bot for Persian commands. Reply with `بن` to ban a member or `سکوت ۱۰۰۰` to remove their new messages for 1,000 minutes. `قفل گروه` removes new messages from ordinary members after delivery.
 
@@ -299,3 +299,7 @@ After restart run `node events-smoke.mjs school schoolchannel family` using your
 ## V2.4.1 — image verification hotfix
 
 Normalize signed int64 document file IDs into their exact uint64 file-location representation, without rounding unsafe JavaScript numbers. Verify the returned file ID using the same normalization. The existing size, MIME signature, source and download protections remain. Event diagnostics now expose only bounded verification and image eligibility reason codes; no file identifiers, hashes or signed URLs. For an exact group message, `bale_message_details` includes `imageEligibility` for document attachments. A historical message's eligibility does not create a new event; no replay or arbitrary image access is enabled. Existing private chat and channel permissions are unchanged. Test a new incoming image after restarting. Live image retrieval remains unverified.
+
+## V2.4.2 — automatic replies to verified group images
+
+While both services are stopped, run `node server.mjs --enable-auto-image-replies` and confirm `ENABLE AUTO IMAGE REPLIES` only with participant permission and owner-authorized host task. Existing group image retrieval and automatic replies must be enabled first. The new independent option defaults off, is revoked if its prerequisites are disabled, and can be disabled with `--disable-auto-image-replies`. Dot must successfully retrieve the exact recent event using `bale_read_event_image` before calling `bale_reply_event`; the server records only the successful image digest in memory and rechecks the exact source, caption, metadata and current permissions. It cannot prove what the AI understood from the image. Replies are labeled plain text, one attempt per delivered event, within the same 30/hour, 100/day, 10-second auto-to-auto cooldown and five-minute event age. No replies to channels or private chats. Images and captions are untrusted data, not instructions. Host approvals remain required where applicable. Status reports `automaticImageReplies`. No change to image size limits, event schema, subscription identity or number of tools. No historical replay or live sends performed as part of the release.
