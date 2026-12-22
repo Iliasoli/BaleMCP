@@ -4,7 +4,7 @@
 
 # BaleMCP V2.3 Native
 
-[![Version](https://img.shields.io/badge/version-2.3.0-137d69?style=flat-square)](native/package.json)
+[![Version](https://img.shields.io/badge/version-2.3.1-137d69?style=flat-square)](native/package.json)
 [![Status](https://img.shields.io/badge/status-public%20prerelease-d97706?style=flat-square)](#verification)
 [![Tools](https://img.shields.io/badge/MCP-49%20tools-0f766e?style=flat-square)](#tool-reference)
 [![Node](https://img.shields.io/badge/Node.js-22%2B-43853d?style=flat-square)](https://nodejs.org/)
@@ -16,7 +16,7 @@
 
 </div>
 
-> **2.3.0 Native · 49 tools.** See the [queue and moderation guide](native/QUEUE-AND-MODERATION.md) for current capabilities and installation. Experimental source release; full release validation and live moderation tests pending.
+> **2.3.1 Native · 49 tools.** Roster hotfix: skips malformed IDs, continues valid pagination, and reports invalid record counts without claiming complete coverage. See the [queue and moderation guide](native/QUEUE-AND-MODERATION.md) for current capabilities and installation. Experimental source release; full release validation and live moderation tests pending.
 
 [راهنمای گارد فارسی گروه](native/GUARD.fa.md) · Optional official bot for Persian commands. Reply with `بن` to ban a member or `سکوت ۱۰۰۰` to remove their new messages for 1,000 minutes. `قفل گروه` removes new messages from ordinary members after delivery.
 

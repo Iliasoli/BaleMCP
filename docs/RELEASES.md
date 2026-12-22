@@ -1,3 +1,9 @@
+# V2.3.1 Native (roster hotfix)
+
+Continue valid member pagination after malformed records, report `invalidRecords`, retain partial coverage and explicit target-role checks. Four regression cases added. No live writes made; validate the full suite before deployment.
+
+---
+
 # V2.3.0 Native (release candidate)
 
 Integrates the 2.2 Ultimate Native release and Beta 6 sender-based native mentions, source snapshot checks, and Persian Guard reply/ID/alias mentions. All 49 registered tools are documented in the root README. No approval or local permission checks are removed. PR #1 reports 152 tests passing before this merge; the final candidate needs regression and live validation. Source-only; no private state or runtime credentials.

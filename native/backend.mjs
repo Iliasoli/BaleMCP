@@ -106,7 +106,7 @@ export class Backend{
  async groupMembers(g,limit=100,moderation=false,neededRoles=null){
   requireThat(g.id===this.policy.groupId,"GROUP_NOT_APPROVED");
   requireThat(Number.isInteger(limit)&&limit>=1&&limit<=(neededRoles?1000:200),"INVALID_LIMIT");
-  const members=new Map(),cursors=new Set();let cursor=null,partial=true,endReason="page_budget",pages=0;
+  const members=new Map(),cursors=new Set();let cursor=null,partial=true,endReason="page_budget",pages=0,invalidRecords=0;
   for(let page=0;page<(neededRoles?24:8)&&members.size<limit;page++){
    const take=Math.min(50,limit-members.size);
    const payload={group:{group_id:Number(g.id),access_hash:g.accessHash},limit:take,...(cursor===null?{}:{next:{value:cursor}})};
@@ -114,8 +114,8 @@ export class Backend{
    catch(e){if(!pages)throw e;endReason="member_page_failed";break;}
    pages++;
    requireThat(r&&typeof r==="object"&&(r.members===undefined||Array.isArray(r.members)),"UNEXPECTED_MEMBERS");
-   let invalid=false,truncated=false;
-   for(const row of r.members??[]){let uid;try{uid=id(row.uid);}catch{invalid=true;continue;}
+   let truncated=false;
+   for(const row of r.members??[]){let uid;try{uid=id(row.uid);}catch{invalidRecords++;continue;}
     if(members.has(uid))continue;
     if(members.size>=limit){truncated=true;break;}
     const member={userId:uid};
@@ -132,11 +132,10 @@ export class Backend{
     }
     members.set(uid,member);
    }
-   if(invalid){endReason="invalid_member_record";break;}
    if(truncated){endReason="limit";break;}
    if(neededRoles&&[...neededRoles].every(uid=>members.has(uid))){endReason="roles_observed";break;}
    const next=r.next;
-   if(next===undefined||next===null||next.length===0){partial=false;endReason="end_of_list";break;}
+   if(next===undefined||next===null||next.length===0){partial=invalidRecords>0;endReason=partial?"invalid_member_record":"end_of_list";break;}
    if(members.size>=limit){endReason="limit";break;}
    // Pinned SDK decodes bytes as Buffer and accepts a string cursor.
    let value;try{if(!(next instanceof Uint8Array)||next.length>1024)throw Error();value=new TextDecoder("utf-8",{fatal:true}).decode(next);if(!value||!Buffer.from(value,"utf8").equals(Buffer.from(next)))throw Error();}catch{endReason="unsupported_cursor";break;}
@@ -144,7 +143,7 @@ export class Backend{
    cursors.add(value);cursor=value;
   }
   const names=neededRoles?new Map():await resolveObservedNames([],{},this.rpc.bind(this),[...members.keys()]);
-  return {members:[...members.values()].map(m=>({...m,displayName:names.get(m.userId)??null})),returned:members.size,partial,endReason,pages,source:"group_member_list"};
+  return {members:[...members.values()].map(m=>({...m,displayName:names.get(m.userId)??null})),returned:members.size,partial,endReason,pages,invalidRecords,source:"group_member_list"};
  }
  async removalTarget(g,userId){
   requireThat(g.id===this.policy.groupId,"GROUP_NOT_APPROVED");
@@ -154,6 +153,7 @@ export class Backend{
   requireThat(self&&(self.canKick===true||(self.isAdmin===true&&self.canKick!==false)),"KICK_PERMISSION_UNVERIFIED");
   const target=roster.members.find(m=>m.userId===uid);
   requireThat(target,"MEMBER_NOT_VERIFIED");
+  requireThat(target.isAdmin===true||target.isAdmin===false,"MEMBER_ROLE_UNVERIFIED");
   requireThat(target.isAdmin===false,"PROTECTED_ADMIN_TARGET");
   return {userId:uid,displayName:target.displayName??null,isAdmin:target.isAdmin??null};
  }

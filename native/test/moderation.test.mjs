@@ -25,3 +25,23 @@ test("permission metadata is internal and public roster shape unchanged",async()
  const b=fixture();b.rpc=async(s,m)=>m==="LoadMembers"?{members:[{uid:10,is_admin:{value:true},permissions:{kick_user:true}}]}:{users:[{id:10,name:"Owner"}]};
  assert.deepEqual((await b.groupMembers(g)).members,[{userId:"10",displayName:"Owner"}]);assert.deepEqual((await b.groupMembers(g,100,true)).members,[{userId:"10",isAdmin:true,canKick:true,displayName:"Owner"}]);
 });
+
+test("malformed roster row does not block a verified target on the next page",async()=>{
+ const b=fixture();let kicks=0,removed=false,approvals=0;
+ b.rpc=async(s,m,q,r,p)=>{
+  if(m==="LoadMembers")return p.next?{members:removed?[]:[{uid:11,is_admin:{}}]}:{members:[{uid:10,is_admin:{value:true},permissions:{kick_user:true}},{uid:0}],next:Buffer.from("next")};
+  if(m==="LoadUsers")return {users:[]};
+  assert.equal(m,"KickUser");assert.equal(p.user.uid,11);assert.equal(approvals,1);kicks++;removed=true;
+ };
+ assert.equal((await b.removalTarget(g,"11")).isAdmin,false);
+ const x=await b.removeMember(g,"11",()=>approvals++);
+ assert.equal(kicks,1);assert.equal(x.status,"removal_acknowledged");assert.equal(x.verification,"absent_from_partial_roster");
+});
+test("partial roster never authorizes an unknown role or missing member",async()=>{
+ const b=fixture();let kicks=0;
+ b.rpc=async(s,m)=>{if(m==="LoadMembers")return {members:[{uid:10,is_admin:{value:true},permissions:{kick_user:true}},{uid:0},{uid:11},{uid:12,is_admin:{value:true}}]};if(m==="LoadUsers")return {users:[]};kicks++;};
+ await assert.rejects(b.removeMember(g,"11"),/MEMBER_ROLE_UNVERIFIED/);
+ await assert.rejects(b.removeMember(g,"12"),/PROTECTED_ADMIN_TARGET/);
+ await assert.rejects(b.removeMember(g,"99"),/MEMBER_NOT_VERIFIED/);
+ assert.equal(kicks,0);
+});

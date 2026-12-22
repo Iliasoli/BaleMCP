@@ -19,3 +19,21 @@ test("opaque cursor is not guessed and roster is marked partial",async()=>{
 test("history exposes only exact sender ID, not arbitrary peer metadata",()=>{
  const b=fixture();const x=b.present({rid:"1",date:1000,sender_uid:11,message:{text_message:{text:"Hello"}},access_hash:"secret"},new Map([["11","One"]]));assert.equal(x.senderId,"11");assert.equal(x.senderName,"One");assert.equal("access_hash" in x,false);
 });
+
+test("skip malformed member records, continue valid cursors, and never claim full coverage",async()=>{
+ const b=fixture();let calls=0;
+ b.rpc=async(s,m,q,r,p)=>{
+  if(m==="LoadMembers"){calls++;return p.next?{members:Array.from({length:21},(_,i)=>({uid:31+i}))}:{members:[...Array.from({length:20},(_,i)=>({uid:11+i})),{uid:0}],next:Buffer.from("page2")};}
+  return {users:[]};
+ };
+ const x=await b.groupMembers(g,100);
+ assert.equal(calls,2);assert.equal(x.returned,41);assert.equal(x.invalidRecords,1);
+ assert.equal(x.partial,true);assert.equal(x.endReason,"invalid_member_record");
+ assert.equal(x.members.at(-1).userId,"51");
+});
+test("malformed rows do not hide subsequent cursor errors or fabricate members",async()=>{
+ const b=fixture();b.rpc=async(s,m)=>m==="LoadMembers"?{members:[null,{uid:0},{uid:11}],next:Buffer.from([255])}:{users:[]};
+ const x=await b.groupMembers(g);
+ assert.equal(x.invalidRecords,2);assert.equal(x.partial,true);assert.equal(x.endReason,"unsupported_cursor");
+ assert.deepEqual(x.members,[{userId:"11",displayName:null}]);
+});

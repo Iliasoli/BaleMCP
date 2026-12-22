@@ -1,4 +1,4 @@
-# BaleMCP Native 2.3.0
+# BaleMCP Native 2.3.1
 
 The native server exposes 49 tools in one locally enrolled group. Native 2.3 supports `messageRef` in `bale_prepare_mentions` to select a single sender without a display name. Use `bale_guard_help` for the [optional Persian guard](GUARD.fa.md). The native approval rules below apply to the MCP server. The separate bot runs only when explicitly configured and started. Live Bale writes still need validation in a consenting test group.
 
@@ -77,3 +77,7 @@ For mixed plans use `bale_prepare_queue` with a `batch` containing an ordered `i
 Faster pacing applies only between eligible manual texts, manual replies and queue items. Privileged actions, older journal entries and transitions to or from automatic replies retain a 30-second separation. Auto-to-auto requests retain 10 seconds, 30 attempts per hour and 100 per day. Uncertain delivery triggers a shared five-minute write backoff. The scheduler checks readiness every 250 ms. Send verification skips unrelated sender-name lookups.
 
 These are local controls. Bale can impose additional restrictions. [Bale's official bot documentation](https://docs.bale.ai/) describes single-message deletion, a 48-hour bot deletion window, chat permissions, pins, text edits and `retry_after`. It does not establish a safe personal-account interval or a native bulk endpoint. The native implementation follows the [pinned BaleJS client](https://github.com/Zellias/balejs/blob/c288e695f4f1fd4229b05a1a582c8b86e7ad8157/src/client.ts), [request schema](https://github.com/Zellias/balejs/blob/c288e695f4f1fd4229b05a1a582c8b86e7ad8157/src/proto/request.proto) and [permission fields](https://github.com/Zellias/balejs/blob/c288e695f4f1fd4229b05a1a582c8b86e7ad8157/src/proto/struct.proto). The native transport cannot reliably classify upstream rate errors. The server stops on failure and never automatically retries a submitted write.
+
+## 2.3.1 roster hotfix
+
+Malformed member IDs are skipped and counted in `invalidRecords`; valid pagination continues within existing bounds. Any skipped row prevents claiming complete coverage. Moderation still requires a verified owner permission and exact current non-admin target. `MEMBER_ROLE_UNVERIFIED` means the target's role is unknown; `MEMBER_NOT_VERIFIED` means the target was not observed. An acknowledged removal from a partial roster is not proof of removal. No invalid IDs are guessed or modified.
