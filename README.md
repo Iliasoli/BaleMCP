@@ -2,12 +2,12 @@
 
 <img src="docs/assets/hero.svg" alt="BaleMCP Native — Your messages, your infrastructure." width="100%">
 
-[![Version](https://img.shields.io/badge/version-1.0.0-137d69?style=flat-square)](native/package.json)
+[![Version](https://img.shields.io/badge/version-1.1.0-137d69?style=flat-square)](native/package.json)
 [![Status](https://img.shields.io/badge/status-experimental-d97706?style=flat-square)](#project-status)
 [![Node.js](https://img.shields.io/badge/Node.js-22%2B-43853d?style=flat-square&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 [![Linux](https://img.shields.io/badge/Linux-supported%20target-334155?style=flat-square&logo=linux&logoColor=white)](#linux--altare)
 [![Windows](https://img.shields.io/badge/Windows-supported%20target-2563eb?style=flat-square)](#windows)
-[![MCP](https://img.shields.io/badge/MCP-16%20tools-0f766e?style=flat-square)](#tool-reference)
+[![MCP](https://img.shields.io/badge/MCP-19%20tools-0f766e?style=flat-square)](#tool-reference)
 
 **Connect ChatGPT to an authorized Bale group — without running a browser.**
 
@@ -221,7 +221,7 @@ After the tunnel is connected, refresh the app's tool catalog in ChatGPT. Exampl
 ## Tool reference
 
 <details open>
-<summary><b>16 MCP tools — expand or collapse</b></summary>
+<summary><b>19 MCP tools — expand or collapse</b></summary>
 
 | Tool | Purpose |
 | :--- | :--- |
@@ -240,6 +240,9 @@ After the tunnel is connected, refresh the app's tool catalog in ChatGPT. Exampl
 | `bale_read_pinned` | Pinned messages |
 | `bale_search_messages` | Bounded text/caption search |
 | `bale_group_activity` | Bounded message and sender counts |
+| `bale_poll_details` | Poll options and aggregate results |
+| `bale_prepare_poll` | Prepare experimental poll action |
+| `bale_execute_poll` | Execute approved poll action |
 | `bale_close` | Disconnect without revoking the saved session |
 
 </details>
@@ -325,3 +328,9 @@ BaleMCP's own source does not currently have a repository license file. Do not a
 ## Native enrichment update
 
 The server now has 16 tools. Sender names use an explicit bounded LoadUsers lookup for only sender IDs observed in the authorized group's returned messages; names may remain unknown when Bale refuses the lookup. Enrollment resolves group titles via a scoped batch lookup. New read-only tools: `bale_group_info`, `bale_read_pinned`, `bale_search_messages` (bounded local search), and `bale_group_activity` (bounded observed-sender counts). Media entries include non-secret metadata and captions, not download credentials. Additional SDK operations involving payments, arbitrary chats, contacts, account settings, member enumeration and group administration are deliberately not exposed. The extra RPCs and sender-name fallback need live verification.
+
+## V1.1 — Experimental polls
+
+Three new tools bring the Native catalog to 19 tools: `bale_poll_details` (aggregate counts), `bale_prepare_poll` and `bale_execute_poll`. Polls use the private Bale Poll RPCs rather than a text imitation. The private protocol is not stable; CreatePoll group-display behavior and the single/multiple mode mapping (0/1) are assumptions that require live testing. RPC acknowledgement is not proof of publication or a changed vote. No automatic retries. No voter names are returned, including public polls. Closing is restricted to polls observed as outgoing in the authorized group. Poll writes require separate local opt-in using `node server.mjs --enable-polls`, followed by `ENABLE POLLS`. Normal subsequent approval is mandatory; SWA does not authorize polls. To disable, use `--disable-polls` (disabling all sends also disables polls). Poll writes have NOT been tested on a live account.
+
+Protocol reference: https://github.com/mtp1376/bale/blob/main/docs/API_FA.md (field layout and service names only; independent implementation on the pinned MIT BaleJS SDK).

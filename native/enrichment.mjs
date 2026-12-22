@@ -1,4 +1,5 @@
 import {id,long,refOf,messageText,parseRef} from "./policy.mjs";
+import {pollMetadata} from "./poll.mjs";
 const namesFrom=(users,allowed)=>new Map((Array.isArray(users)?users:[]).filter(u=>allowed.has(String(u.id))&&typeof u.name==="string"&&u.name.trim()).map(u=>[String(u.id),u.name.slice(0,200)]));
 export function observedIds(rows,extra=[]){
  const out=new Set();
@@ -35,7 +36,7 @@ export function contentMetadata(row){
  if(m.sticker_message)return {kind:"sticker"};
  if(m.animated_sticker_message)return {kind:"animated_sticker"};
  if(m.long_text_message)return {kind:"long_text",preview:typeof m.long_text_message.text==="string"?m.long_text_message.text.slice(0,4000):null};
- if(m.poll_message)return {kind:"poll",question:typeof m.poll_message.question==="string"?m.poll_message.question.slice(0,1000):null};
+ if(m.poll_message)return pollMetadata(m.poll_message);
  return {kind:"unknown"};
 }
 export function searchRows(rows,query){const q=query.normalize("NFKC").toLowerCase();return rows.filter(r=>[messageText(r),contentMetadata(r).caption,contentMetadata(r).preview,contentMetadata(r).question].some(s=>typeof s==="string"&&s.normalize("NFKC").toLowerCase().includes(q)));}

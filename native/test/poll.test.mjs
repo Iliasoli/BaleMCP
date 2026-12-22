@@ -1,0 +1,11 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {canonicalPoll,pollMetadata,pollTarget,createPayload,aggregateResult} from "../poll.mjs";
+const create={kind:"create",question:"Choose",options:["A","B"],anonymous:true,multiple:false};
+const row={sender_uid:4,message:{poll_message:{question:"Choose",poll_id:"123456789012345",options:[{id:1,text:"A"},{id:2,text:"B"}],result:{is_closed:false,option_results:[{option_id:1,votes_count:0}],voters_count:0}}}};
+test("poll create exact schema and wire payload",()=>{const a=canonicalPoll(create);assert.deepEqual(createPayload(a,{type:2,id:7,access_hash:"1"},100),{poll_message:{question:"Choose",options:[{id:1,text:"A"},{id:2,text:"B"}],is_anonymous:true,type:0},create_at:100,expeer:{type:2,id:7,access_hash:"1"}});});
+test("reject duplicate options, extra fields and invalid types",()=>{assert.throws(()=>canonicalPoll({...create,options:["A","a"]}),/DUPLICATE/);assert.throws(()=>canonicalPoll({...create,groupId:42}),/INVALID/);assert.throws(()=>canonicalPoll({...create,anonymous:"true"}),/INVALID/);});
+test("vote ids must come from verified poll",()=>{assert.equal(pollTarget(row,{kind:"vote",optionIds:[1]},"4").pollId,"123456789012345");assert.throws(()=>pollTarget(row,{kind:"vote",optionIds:[3]},"4"),/POLL_OPTION_NOT_FOUND/);});
+test("only own polls can be closed",()=>{assert.throws(()=>pollTarget(row,{kind:"close"},"5"),/ONLY_OWN/);assert.equal(pollTarget(row,{kind:"close"},"4").pollId,"123456789012345");});
+test("unknown counts stay null, zero stays zero, voter identities never exposed",()=>{const p=row.message.poll_message;const v=aggregateResult(p,[{option_id:2,votes_count:7,voters:[{name:"Private"}]}]);assert.equal(v.options[0].votes,0);assert.equal(v.options[1].votes,7);assert.equal(JSON.stringify(v).includes("Private"),false);assert.equal(pollMetadata(p).options[1].votes,null);});
+test("closed polls cannot be changed",()=>{const copy=structuredClone(row);copy.message.poll_message.result.is_closed=true;assert.throws(()=>pollTarget(copy,{kind:"vote",optionIds:[1]},"4"),/POLL_ALREADY_CLOSED/);});

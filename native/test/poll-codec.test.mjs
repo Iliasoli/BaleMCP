@@ -1,0 +1,13 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createRequire} from "node:module";
+import {existsSync} from "node:fs";
+import {fileURLToPath} from "node:url";
+const require=createRequire(import.meta.url);
+const path=fileURLToPath(new URL("../.sdk/balejs/dist/core/proto.js",import.meta.url));
+test("poll schema wire round trip",{skip:!existsSync(path)},()=>{
+ const {encodeMessage,decodeMessage}=require(path);
+ const data={poll_message:{question:"Test",options:[{id:1,text:"A"},{id:2,text:"B"}],is_anonymous:true,type:1},create_at:1234,expeer:{type:2,id:7,access_hash:"1"}};
+ const d=decodeMessage("request.NativeCreatePoll",encodeMessage("request.NativeCreatePoll",data));
+ assert.equal(d.poll_message.question,"Test");assert.equal(d.poll_message.options[1].id,2);assert.equal(d.poll_message.type,1);assert.equal(d.expeer.id,7);
+});

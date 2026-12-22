@@ -1,4 +1,5 @@
 import {randomBytes} from "node:crypto";
+import {pollTarget,pollMetadata,createPayload,aggregateResult} from "./poll.mjs";
 import {resolveObservedNames,contentMetadata,searchRows,activity} from "./enrichment.mjs";
 import {SafeError,requireThat,groupCandidates,requireGroup,requireOwner,refOf,parseRef,long,timestamp,messageText,exactQuote,verifiedSend,verifiedReaction} from "./policy.mjs";
 const messaging="bale.messaging.v2.Messaging", abacus="bale.abacus.v1.Abacus";
@@ -118,6 +119,39 @@ export class Backend{
  async activity(g,limit,before){
   const h=await this.history(g,limit,before);
   return {...activity(h.rows,h.names,this.policy.owner),nextBefore:h.nextBefore};
+ }
+ async pollDetails(g,messageRef){
+  const t=await this.target(g,messageRef);
+  const p=t.row.message?.poll_message;requireThat(p,"NOT_A_POLL");
+  const pollId=long(p.poll_id??p.result?.poll_id);
+  requireThat(pollId!=="0","POLL_ID_UNAVAILABLE");
+  let full;try{const x=await this.rpc("bale.poll.v1.Poll","GetFullPollResult","NativePollById","NativeFullPollResult",{poll_id:pollId});full=x.full_poll_result;}catch{}
+  return {messageRef, ...aggregateResult(p,full)};
+ }
+ async preparePoll(g,a){
+  requireThat(g.canSend!==false,"GROUP_SEND_PERMISSION_DENIED");
+  if(a.kind==="create")return null;
+  const t=await this.target(g,a.messageRef);
+  pollTarget(t.row,a,this.policy.owner);
+  return this.present(t.row,t.names);
+ }
+ async executePoll(g,a){
+  requireThat(g.canSend!==false,"GROUP_SEND_PERMISSION_DENIED");
+  let t,info;if(a.kind!=="create"){t=await this.target(g,a.messageRef);info=pollTarget(t.row,a,this.policy.owner);}
+  const service="bale.poll.v1.Poll";
+  try{
+   if(a.kind==="create"){
+    const x=await this.rpc(service,"CreatePoll","NativeCreatePoll","NativeCreatePoll",createPayload(a,this.peer(g),Date.now()));
+    const pollId=long(x.poll_id);requireThat(pollId!=="0","POLL_ID_UNAVAILABLE");
+    return {status:"poll_created_rpc_acknowledged",pollId,visibleInGroup:null,note:"RPC acknowledged; group appearance and poll mode are not independently verified. Do not retry automatically."};
+   }
+   if(a.kind==="vote"){
+    await this.rpc(service,"Vote","NativeVote","NativeVote",{poll_id:info.pollId,is_retract:0,vote_at:Date.now(),option_ids:a.optionIds});
+    return {status:"vote_rpc_acknowledged",verified:false};
+   }
+   await this.rpc(service,"ClosePoll","NativePollById","DefaultResponse",{poll_id:info.pollId});
+   return {status:"close_rpc_acknowledged",verified:false};
+  }catch{return {status:"delivery_unknown",note:"Do not retry; inspect the approved group in Bale."};}
  }
  async send(g,text,reply){
   const rid=(randomBytes(8).readBigUInt64BE()&((1n<<63n)-1n)||1n).toString();

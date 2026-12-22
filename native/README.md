@@ -51,7 +51,7 @@ node server.mjs --enable-swa
 
 If local script execution is blocked, review the scripts and use your organization's approved PowerShell execution policy. The tunnel key is encrypted with Windows user-bound DPAPI. Keep the PowerShell window running, or use your own trusted service/scheduler.
 
-## 16 tools
+## 19 tools
 
 - bale_open, bale_status, bale_approved_chats, bale_close
 - bale_read_recent (50), bale_read_history (200 per call, bounded pages)
@@ -82,4 +82,10 @@ If Bale shows a login approval notification, keep the current enrollment termina
 
 ## Native enrichment update
 
-The server now has 16 tools. Sender names use an explicit bounded LoadUsers lookup for only sender IDs observed in the authorized group's returned messages; names may remain unknown when Bale refuses the lookup. Enrollment resolves group titles via a scoped batch lookup. New read-only tools: `bale_group_info`, `bale_read_pinned`, `bale_search_messages` (bounded local search), and `bale_group_activity` (bounded observed-sender counts). Media entries include non-secret metadata and captions, not download credentials. Additional SDK operations involving payments, arbitrary chats, contacts, account settings, member enumeration and group administration are deliberately not exposed. The extra RPCs and sender-name fallback need live verification.
+The V1 enrichment update added four tools. Sender names use an explicit bounded LoadUsers lookup for only sender IDs observed in the authorized group's returned messages; names may remain unknown when Bale refuses the lookup. Enrollment resolves group titles via a scoped batch lookup. New read-only tools: `bale_group_info`, `bale_read_pinned`, `bale_search_messages` (bounded local search), and `bale_group_activity` (bounded observed-sender counts). Media entries include non-secret metadata and captions, not download credentials. Additional SDK operations involving payments, arbitrary chats, contacts, account settings, member enumeration and group administration are deliberately not exposed. The extra RPCs and sender-name fallback need live verification.
+
+## V1.1 — Experimental polls
+
+Three new tools bring the Native catalog to 19 tools: `bale_poll_details` (aggregate counts), `bale_prepare_poll` and `bale_execute_poll`. Polls use the private Bale Poll RPCs rather than a text imitation. The private protocol is not stable; CreatePoll group-display behavior and the single/multiple mode mapping (0/1) are assumptions that require live testing. RPC acknowledgement is not proof of publication or a changed vote. No automatic retries. No voter names are returned, including public polls. Closing is restricted to polls observed as outgoing in the authorized group. Poll writes require separate local opt-in using `node server.mjs --enable-polls`, followed by `ENABLE POLLS`. Normal subsequent approval is mandatory; SWA does not authorize polls. To disable, use `--disable-polls` (disabling all sends also disables polls). Poll writes have NOT been tested on a live account.
+
+Protocol reference: https://github.com/mtp1376/bale/blob/main/docs/API_FA.md (field layout and service names only; independent implementation on the pinned MIT BaleJS SDK).

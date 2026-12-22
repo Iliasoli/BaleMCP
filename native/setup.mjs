@@ -37,6 +37,8 @@ patch("struct.proto",s=>{
  s=extend(s,"MessageContainer","  repeated NativeReaction reactions = 6;\n  Int64Value seq = 9;","NativeReaction reactions");
  s=extend(s,"Message","  NativeLongText long_text_message = 30;\n  NativePoll poll_message = 29;\n  NativeEmpty animated_sticker_message = 24;","NativeLongText long_text_message");
  if(!s.includes("message NativeLongText {"))s+="\nmessage NativeLongText { string text = 1; }\nmessage NativePoll { string question = 1; }\nmessage NativeEmpty {}\n";
+ s=s.replace("message NativePoll { string question = 1; }","message NativePoll { string question = 1; repeated NativePollOption options = 2; bool is_anonymous = 3; int32 type = 4; NativePollResult result = 5; int64 poll_id = 6; }");
+ if(!s.includes("message NativePollOption {"))s+="\nmessage NativePollOption { int32 id = 1; string text = 2; }\nmessage NativePollOptionResult { int32 option_id = 1; int32 votes_count = 2; }\nmessage NativePollResult { repeated NativePollOptionResult option_results = 1; repeated int64 chosen_option_ids = 3; bool is_closed = 4; int64 poll_id = 5; int32 voters_count = 6; }\n";
  if(!s.includes("message NativeReaction {"))s+="\nmessage NativeReaction {\n  repeated int32 users = 1;\n  string code = 2;\n  Int64Value cardinality = 3;\n}\n";
  if(!s.includes("message NativeQuoteReference {"))s+="\nmessage NativeQuoteReference {\n  Peer peer = 1;\n  int64 rid = 2;\n  Int64Value date = 3;\n  Int64Value seq = 4;\n}\n";
  s=s.replace("repeated int64 views = 2;","Int64Value views = 2;");
@@ -46,6 +48,8 @@ patch("request.proto",s=>s.replace("struct.InfoMessage reply_to = 5;","struct.Na
 patch("response.proto",s=>extend(s,"LoadHistory","  repeated struct.User users = 2;\n  repeated struct.UserOutPeer user_peers = 3;\n  repeated struct.Group groups = 4;\n  repeated struct.GroupOutPeer group_peers = 5;","struct.User users"));
 patch("request.proto",s=>s.includes("message NativeLoadGroups {")?s:s+"\nmessage NativeLoadGroups { repeated struct.GroupOutPeer peers = 1; }\n");
 patch("response.proto",s=>s.includes("message NativeLoadGroups {")?s:s+"\nmessage NativeLoadGroups { repeated struct.Group groups = 1; }\n");
+patch("request.proto",s=>s.includes("message NativeCreatePoll {")?s:s+"\nmessage NativeCreatePoll { struct.NativePoll poll_message = 1; int64 create_at = 2; struct.ExPeer expeer = 3; }\nmessage NativePollById { int64 poll_id = 1; }\nmessage NativeVote { int64 poll_id = 1; int64 is_retract = 2; int64 vote_at = 3; repeated int64 option_ids = 4; }\n");
+patch("response.proto",s=>s.includes("message NativeCreatePoll {")?s:s+"\nmessage NativeCreatePoll { int64 poll_id = 1; }\nmessage NativeFullPollResult { repeated struct.NativePollOptionResult full_poll_result = 1; }\nmessage NativeVote { struct.NativePollResult poll_result = 1; }\n");
 // Correct the pinned SDK's unary gRPC-Web data/trailer frame parsing.
 // Original helper accidentally included trailer-frame bytes in the protobuf.
 {
