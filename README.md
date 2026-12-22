@@ -1,23 +1,23 @@
 <div align="center">
 
-<img src="docs/assets/hero.svg" alt="BaleMCP V2 Native Ultimate — browserless, event-capable messaging bridge" width="100%">
+<img src="docs/assets/hero.svg" alt="BaleMCP V2.1 Ultimate Native — browserless, event-capable messaging bridge" width="100%">
 
-# BaleMCP V2 Native Ultimate
+# BaleMCP V2.1 Ultimate Native
 
-[![Version](https://img.shields.io/badge/version-2.0.0-137d69?style=flat-square)](native/package.json)
+[![Version](https://img.shields.io/badge/version-2.1.0-137d69?style=flat-square)](native/package.json)
 [![Status](https://img.shields.io/badge/status-public%20prerelease-d97706?style=flat-square)](#verification)
-[![Tools](https://img.shields.io/badge/MCP-22%20tools-0f766e?style=flat-square)](#tool-reference)
+[![Tools](https://img.shields.io/badge/MCP-26%20tools-0f766e?style=flat-square)](#tool-reference)
 [![Node](https://img.shields.io/badge/Node.js-22%2B-43853d?style=flat-square)](https://nodejs.org/)
-[![Tests](https://img.shields.io/badge/Beta%203-84%2F84%20passed-16a34a?style=flat-square)](#verification)
+[![Tests](https://img.shields.io/badge/tests-release%20validation%20pending-d97706?style=flat-square)](#verification)
 
 **One authorized Bale group. A native protocol connection. Official MCP Events. No browser.**
 
-[Download release](https://github.com/Iliasoli/BaleMCP/releases/tag/v2.0.0-native-ultimate) · [Install](#quick-start) · [Events](#official-mcp-events) · [Full guide](native/README.md) · [Release history](docs/RELEASES.md)
+[Download release](https://github.com/Iliasoli/BaleMCP/releases/tag/v2.1.0-native-ultimate) · [Install](#quick-start) · [Events](#official-mcp-events) · [Full guide](native/README.md) · [Release history](docs/RELEASES.md)
 
 </div>
 
 > [!IMPORTANT]
-> V2 is a public **experimental prerelease**, built from the live-tested 2.0.0-beta.3 implementation. A signed OpenAI callback challenge returned HTTP 200 and one official event subscription was accepted on Altare on December 22, 2026. First real webhook delivery and ChatGPT task execution are still unverified. Automatic AI replies are not implemented. Availability of event-triggered tasks depends on the ChatGPT host/account; the successful subscription was created in a Dot, not an ordinary chat.
+> V2.1 is an experimental source release, consolidating the live-tested V2.1 beta development line. Webhook delivery, automatic replies, latency diagnostics and member ID retrieval have been observed on Altare. Native mention metadata and client notifications require live validation. Host approvals and local group scope remain enforced.
 
 ## What's new in V2
 
@@ -28,7 +28,7 @@
 | Official MCP Events | Discovery, subscribe, unsubscribe, signed HTTPS challenge and event delivery |
 | Private tunnel | Reuse the official Secure MCP Tunnel in HTTP mode without opening an inbound public port |
 | Diagnostics | Callback verification stage, HTTP status, failure category, queue and subscription counters |
-| Native messaging | Existing 22 tools, explicit SWA text sends and quoted replies, scoped reads and experimental polls |
+| Native messaging | Existing 26 tools, explicit SWA text sends and quoted replies, scoped reads and experimental polls |
 
 V2 remains JavaScript on Node.js, using a pinned BaleJS protocol SDK. Native means browserless, not a compiled binary. No Chrome, Playwright, virtual desktop, or VNC is needed. There are no resource-use benchmark claims.
 
@@ -38,7 +38,7 @@ V2 remains JavaScript on Node.js, using a pinned BaleJS protocol SDK. Native mea
 flowchart LR
     C["ChatGPT / eligible Dot"] --> T["Secure MCP Tunnel"]
     T --> H["Loopback HTTP :18082<br/>or stdio"]
-    H --> P["22 tools + group policy"]
+    H --> P["26 tools + group policy"]
     P <--> B["Bale native WebSocket"]
     B --> V["Verify incoming message"]
     V --> Q["Bounded event buffer"]
@@ -167,7 +167,7 @@ See [state and recovery](native/README.md#state-and-recovery) for disabling capa
 | HTTPS callback transport fix | Live root probe returned HTTP 404 rather than a Node construction error |
 | Official signed subscription | HTTP 200, accepted, one live subscription |
 | First webhook event delivery and task execution | Pending |
-| Autonomous responses | Not implemented |
+| Automatic responses | Verified in earlier V2.1 betas; host scheduling latency varies |
 | Windows V2 | Not live verified |
 
 The release changes branding, version metadata and documentation from the tested Beta 3; rerun the suite before deploying. Subscription renewal, outages and reconnect gaps may affect delivery. Reader identities are unavailable. This is not a production SLA.
@@ -204,3 +204,12 @@ Development candidate, not part of the V2.0.0 tag. Adds `bale_reply_event` (23 t
 ### V2.1 Beta 2 — bounded faster event replies
 
 The existing automatic-reply mode now processes native event queues on a 1-second timer. The automatic-to-automatic outgoing cooldown is 10 seconds, with a ceiling of 30 automatic attempts per rolling hour and 100 per rolling 24 hours. Manual actions retain their 30-second cooldown, and an automatic reply after a manual write must wait 30 seconds. The existing general 30-tool-operations/hour budget remains shared, so actual throughput can be lower. These are local safeguards, not verified Bale personal-account limits. Uncertain sends, connection failures and upstream RPC errors pause new automatic replies for at least 5 minutes, with a persistent deadline in local state and safe status diagnostics. No failed/uncertain send is retried and no duplicate marker is removed. The SDK does not expose a documented reliable rate-limit classification; the pause deliberately handles generic failures as well. Manual permissions, event eligibility, host approvals and subscription settings remain intact. Respect upstream restrictions and group participant consent; disable automatic replies if recipients object. Beta 2 adds three tests (expected 92 total); validate the full suite before restarting. Existing local opt-in carries forward. Update the existing task's limits after deployment, without changing its trigger or creating a second subscription.
+
+
+## V2.1 Ultimate Native highlights
+
+- 26 tools: native event replies, group roster, sender IDs, exact approved individual or all-visible member mentions, and experimental polls.
+- Per-event millisecond diagnostics distinguish webhook acknowledgment, external host wait, serialized queue and verified transmission.
+- No shared hourly read/tool quota; 30 automatic attempts/hour, 100/day, 10-second automatic cooldown, 30-second manual cooldown, five-minute failure backoff.
+- Native mentions use the SDK's repeated int64 `TextMessage.mentions` field. Prepare first, show exact targets and coverage, then obtain explicit human approval. All-visible means only members returned by Bale, excluding self; incomplete rosters remain partial. Actual notifications are not yet verified.
+- Existing enrollment and subscription state remain local. See [native guide](native/README.md). Historical beta sections above describe previous versions, not the current limits.

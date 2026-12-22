@@ -1,4 +1,5 @@
 import {randomBytes} from "node:crypto";
+import {mentionMatches} from "./mentions.mjs";
 import {pollTarget,pollMetadata,createPayload,aggregateResult,pollMessagePayload,verifiedPollMessage,exactPollId} from "./poll.mjs";
 import {observedIds,resolveObservedNames,contentMetadata,searchRows,activity} from "./enrichment.mjs";
 import {SafeError,requireThat,id,groupCandidates,requireGroup,requireOwner,refOf,parseRef,long,timestamp,messageText,exactQuote,verifiedSend,verifiedReaction} from "./policy.mjs";
@@ -229,11 +230,11 @@ export class Backend{
   }catch(e){failure=e instanceof SafeError?e.code:"UNCLASSIFIED_NATIVE_ERROR";}
   return {status:"delivery_unknown",pollId,visibleInGroup:null,diagnostics:{stage,error:failure},note:"Do not retry; inspect the approved group. Poll registration may already have succeeded."};
  }
- async send(g,text,reply){
+ async send(g,text,reply,mentions=[]){
   const rid=(randomBytes(8).readBigUInt64BE()&((1n<<63n)-1n)||1n).toString();
   requireThat(g.canSend!==false,"GROUP_SEND_PERMISSION_DENIED");
   const peer=this.peer(g);
-  const payload={peer,ex_peer:peer,rid,message:{text_message:{text,mentions:[]}}};
+  const payload={peer,ex_peer:peer,rid,message:{text_message:{text,mentions}}};
   if(reply){payload.reply_to={peer,rid:reply.rid,date:{value:reply.date}};if(reply.seq!==undefined)payload.reply_to.seq={value:reply.seq};}
   let stage="send_rpc",failure=null;
   try{
@@ -243,7 +244,7 @@ export class Backend{
     if(wait)await sleep(wait);
     const batch=await this.page(g,Date.now(),40);
     const row=verifiedSend(batch.rows,{rid,owner:this.policy.owner,text,reply,groupId:g.id});
-    if(row)return {sent:true,status:"sent_verified",messageRef:refOf(row)};
+    if(row)return {sent:true,status:"sent_verified",messageRef:refOf(row),...(mentions.length?{mentionCount:mentions.length,mentionsVerified:mentionMatches(row,mentions),notificationDeliveryVerified:false}: {})};
    }
   }catch(e){failure=e instanceof SafeError?e.code:"UNCLASSIFIED_NATIVE_ERROR";}
   return {sent:null,status:"delivery_unknown",diagnostics:{stage,error:failure},note:"Do not retry; inspect group history."};

@@ -1,3 +1,9 @@
+# V2.1.0 Ultimate Native (experimental prerelease)
+
+Consolidates V2.1 Betas 1–6 with native UID mentions. 26 tools, automatic event replies, faster event processing, group roster and sender IDs, per-event latency tracing, no shared hourly tool budget. Poll fixes carried forward. Earlier beta deployment verified real webhook delivery, automatic reply transmission and member retrieval; final release tests and actual mention notifications pending. Source only; private state, credentials and runtime executables excluded. Existing local state and subscriptions can be reused.
+
+---
+
 # V2.0.0 Native Ultimate (public prerelease)
 
 V2 consolidates the Native V1.1.6 improvements and all six development stages (Alpha 1–3, Beta 1–3). Based on the tested Beta 3 code; only version metadata, descriptive text, ignore rules and documentation/artwork are refreshed.
