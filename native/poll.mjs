@@ -42,3 +42,21 @@ export function aggregateResult(p,full){
  const counts=new Map((Array.isArray(full)?full:[]).map(x=>[x.option_id,count(x.votes_count)]));
  return {...result,options:result.options.map(x=>({...x,votes:counts.get(x.id)??x.votes})),countsMayBeStale:!Array.isArray(full),readerIdentities:null};
 }
+
+export function pollMessagePayload(a,peer,rid,pollId){
+ const id=long(pollId);requireThat(id!=="0","POLL_ID_UNAVAILABLE");
+ return {peer,ex_peer:peer,rid,message:{poll_message:{...createPayload(a,peer,0).poll_message,poll_id:id}}};
+}
+export function verifiedPollMessage(row,{rid,owner,action,pollId}){
+ try{
+  if(long(row.rid)!==rid||String(row.sender_uid)!==owner)return false;
+  const p=row.message?.poll_message;if(!p)return false;
+  // Proto3 scalar defaults may be absent from the decoded object.
+  if(long(p.poll_id??p.result?.poll_id)!==pollId||p.question!==action.question||
+     (p.is_anonymous??false)!==action.anonymous||(p.type??0)!==(action.multiple?1:0))return false;
+  if(!Array.isArray(p.options)||p.options.length!==action.options.length)return false;
+  if(!p.options.every((o,i)=>o.text===action.options[i]&&Number.isSafeInteger(o.id)&&o.id>=0))return false;
+  if(new Set(p.options.map(o=>o.id)).size!==p.options.length)return false;
+  refOf(row);return true;
+ }catch{return false;}
+}

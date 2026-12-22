@@ -93,3 +93,7 @@ Protocol reference: https://github.com/mtp1376/bale/blob/main/docs/API_FA.md (fi
 ## V1.1.1 — Group metadata resilience
 
 Group info now decodes only relevant fields from GetFullGroup, tries the same approved group's SDK sentinel hash if needed, and falls back to LoadGroups, then approved dialog metadata. Responses identify `source`, `partial` and safe `diagnostics`. Unknown fields remain null; an explicit nonmembership or mismatched full-group response is rejected. This is a candidate fix for BALE_RPC_FAILED_GETFULLGROUP, not a confirmed live resolution. Run setup again before testing because the protobuf schema changed. Poll writes remain experimental and require explicit approval.
+
+## V1.1.2 — Native poll publication candidate
+
+The poll creation RPC was acknowledged live but no poll appeared in the group. The new flow sends the returned poll ID in a Messaging.SendMessage poll payload and verifies exact outgoing RID, owner, poll ID, question, options and wire mode in history. Writes are never automatically retried; uncertain delivery may leave a registered poll. The previous invisible poll is not automatically reused or resent. Six mocked regression tests and one SDK wire test added. Live publication, client rendering and poll mode semantics remain to be confirmed. Existing approvals and local poll opt-in are unchanged.

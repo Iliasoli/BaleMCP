@@ -17,3 +17,7 @@ Publish a prerelease from an authenticated GitHub CLI after the commit is verifi
 ## V1.1.1 Native (candidate prerelease)
 
 Scoped group summary decoder, bounded read-only fallbacks and explicit partial status; six new mocked regression tests and two SDK codec tests. Live group metadata and poll writes still need verification.
+
+## V1.1.2 — Native poll publication candidate
+
+The poll creation RPC was acknowledged live but no poll appeared in the group. The new flow sends the returned poll ID in a Messaging.SendMessage poll payload and verifies exact outgoing RID, owner, poll ID, question, options and wire mode in history. Writes are never automatically retried; uncertain delivery may leave a registered poll. The previous invisible poll is not automatically reused or resent. Six mocked regression tests and one SDK wire test added. Live publication, client rendering and poll mode semantics remain to be confirmed. Existing approvals and local poll opt-in are unchanged.

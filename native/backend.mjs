@@ -1,5 +1,5 @@
 import {randomBytes} from "node:crypto";
-import {pollTarget,pollMetadata,createPayload,aggregateResult} from "./poll.mjs";
+import {pollTarget,pollMetadata,createPayload,aggregateResult,pollMessagePayload,verifiedPollMessage} from "./poll.mjs";
 import {resolveObservedNames,contentMetadata,searchRows,activity} from "./enrichment.mjs";
 import {SafeError,requireThat,groupCandidates,requireGroup,requireOwner,refOf,parseRef,long,timestamp,messageText,exactQuote,verifiedSend,verifiedReaction} from "./policy.mjs";
 const messaging="bale.messaging.v2.Messaging", abacus="bale.abacus.v1.Abacus";
@@ -167,11 +167,7 @@ export class Backend{
   let t,info;if(a.kind!=="create"){t=await this.target(g,a.messageRef);info=pollTarget(t.row,a,this.policy.owner);}
   const service="bale.poll.v1.Poll";
   try{
-   if(a.kind==="create"){
-    const x=await this.rpc(service,"CreatePoll","NativeCreatePoll","NativeCreatePoll",createPayload(a,this.peer(g),Date.now()));
-    const pollId=long(x.poll_id);requireThat(pollId!=="0","POLL_ID_UNAVAILABLE");
-    return {status:"poll_created_rpc_acknowledged",pollId,visibleInGroup:null,note:"RPC acknowledged; group appearance and poll mode are not independently verified. Do not retry automatically."};
-   }
+   if(a.kind==="create")return await this.publishPoll(g,a);
    if(a.kind==="vote"){
     await this.rpc(service,"Vote","NativeVote","NativeVote",{poll_id:info.pollId,is_retract:0,vote_at:Date.now(),option_ids:a.optionIds});
     return {status:"vote_rpc_acknowledged",verified:false};
@@ -179,6 +175,27 @@ export class Backend{
    await this.rpc(service,"ClosePoll","NativePollById","DefaultResponse",{poll_id:info.pollId});
    return {status:"close_rpc_acknowledged",verified:false};
   }catch{return {status:"delivery_unknown",note:"Do not retry; inspect the approved group in Bale."};}
+ }
+ async publishPoll(g,a){
+  requireThat(g.id===this.policy.groupId,"GROUP_NOT_APPROVED");
+  requireThat(g.canSend!==false,"GROUP_SEND_PERMISSION_DENIED");
+  const peer=this.peer(g);
+  const rid=(randomBytes(8).readBigUInt64BE()&((1n<<63n)-1n)||1n).toString();
+  let stage="create_rpc",pollId=null,failure=null;
+  try{
+   const x=await this.rpc("bale.poll.v1.Poll","CreatePoll","NativeCreatePoll","NativeCreatePoll",createPayload(a,peer,Date.now()));
+   pollId=long(x.poll_id);requireThat(pollId!=="0","POLL_ID_UNAVAILABLE");
+   stage="send_rpc";
+   await this.rpc(messaging,"SendMessage","SendMessage","DefaultResponse",pollMessagePayload(a,peer,rid,pollId));
+   stage="history_verification";
+   for(const wait of [0,500,1500]){
+    if(wait)await sleep(wait);
+    const batch=await this.page(g,Date.now(),40);
+    const row=batch.rows.find(row=>verifiedPollMessage(row,{rid,owner:this.policy.owner,action:a,pollId}));
+    if(row)return {status:"poll_sent_verified",pollId,messageRef:refOf(row),visibleInGroup:true,wireModeVerified:true,note:"Poll message and requested wire fields verified in group history; client rendering and mode semantics still require live confirmation."};
+   }
+  }catch(e){failure=e instanceof SafeError?e.code:"UNCLASSIFIED_NATIVE_ERROR";}
+  return {status:"delivery_unknown",pollId,visibleInGroup:null,diagnostics:{stage,error:failure},note:"Do not retry; inspect the approved group. Poll registration may already have succeeded."};
  }
  async send(g,text,reply){
   const rid=(randomBytes(8).readBigUInt64BE()&((1n<<63n)-1n)||1n).toString();
