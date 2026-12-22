@@ -32,7 +32,8 @@ function extend(s,name,extra,marker){
 }
 patch("struct.proto",s=>{
  s=extend(s,"Peer","  int64 access_hash = 3;","access_hash = 3");
- s=extend(s,"Group","  int64 access_hash = 2;\n  ExInfo ex_info = 37;","ex_info = 37");
+ s=extend(s,"Group","  int64 access_hash = 2;\n  BoolValue is_member = 5;\n  BoolValue can_send_message = 16;\n  ExInfo ex_info = 37;","ex_info = 37");
+ s=s.replace("int32 members_count = 20;","Int32Value members_count = 20;");
  s=extend(s,"MessageContainer","  repeated NativeReaction reactions = 6;\n  Int64Value seq = 9;","NativeReaction reactions");
  if(!s.includes("message NativeReaction {"))s+="\nmessage NativeReaction {\n  repeated int32 users = 1;\n  string code = 2;\n  Int64Value cardinality = 3;\n}\n";
  if(!s.includes("message NativeQuoteReference {"))s+="\nmessage NativeQuoteReference {\n  Peer peer = 1;\n  int64 rid = 2;\n  Int64Value date = 3;\n  Int64Value seq = 4;\n}\n";

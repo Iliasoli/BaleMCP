@@ -19,13 +19,14 @@ export class Backend{
  async rpc(service,method,request,response,payload){
   await this.open();
   try{return await this.ws.request(service,method,"request."+request,payload,"response."+response);}
-  catch(e){await this.close();throw new SafeError("BALE_RPC_FAILED");}
+  catch(e){await this.close();throw new SafeError("BALE_RPC_FAILED_"+method.toUpperCase());}
  }
- async groups(){
+ async groups(targetId=null){
   const groups=new Map();let before=Date.now();
   for(let page=0;page<12;page++){
    const r=await this.rpc(messaging,"LoadDialogs","LoadDialogs","LoadDialogs",{min_date:before,limit:40,exclude_pinned_dialogs:page>0});
    for(const g of groupCandidates(r))groups.set(g.id,g);
+   if(targetId&&groups.has(targetId))break;
    const ds=Array.isArray(r.dialogs)?r.dialogs:[];
    if(!ds.length)break;
    const dates=ds.map(d=>Number(d.sort_date)).filter(n=>Number.isSafeInteger(n)&&n>0);
@@ -33,7 +34,7 @@ export class Backend{
   }
   return [...groups.values()];
  }
- async group(alias){requireThat(alias===this.policy.alias,"GROUP_NOT_APPROVED");return requireGroup(await this.groups(),this.policy,alias);}
+ async group(alias){requireThat(alias===this.policy.alias,"GROUP_NOT_APPROVED");return requireGroup(await this.groups(this.policy.groupId),this.policy,alias);}
  peer(g){return {type:2,id:Number(g.id),access_hash:g.accessHash};}
  async page(g,before,limit){
   const r=await this.rpc(messaging,"LoadHistory","LoadHistory","LoadHistory",{peer:this.peer(g),date:before,load_mode:2,limit});
@@ -94,19 +95,22 @@ export class Backend{
  }
  async send(g,text,reply){
   const rid=(randomBytes(8).readBigUInt64BE()&((1n<<63n)-1n)||1n).toString();
+  requireThat(g.canSend!==false,"GROUP_SEND_PERMISSION_DENIED");
   const peer=this.peer(g);
   const payload={peer,ex_peer:peer,rid,message:{text_message:{text,mentions:[]}}};
   if(reply){payload.reply_to={peer,rid:reply.rid,date:{value:reply.date}};if(reply.seq!==undefined)payload.reply_to.seq={value:reply.seq};}
+  let stage="send_rpc",failure=null;
   try{
    await this.rpc(messaging,"SendMessage","SendMessage","DefaultResponse",payload);
+   stage="history_verification";
    for(const wait of [0,500,1500]){
     if(wait)await sleep(wait);
     const batch=await this.page(g,Date.now(),40);
     const row=verifiedSend(batch.rows,{rid,owner:this.policy.owner,text,reply,groupId:g.id});
     if(row)return {sent:true,status:"sent_verified",messageRef:refOf(row)};
    }
-  }catch{}
-  return {sent:null,status:"delivery_unknown",note:"Do not retry; inspect group history."};
+  }catch(e){failure=e instanceof SafeError?e.code:"UNCLASSIFIED_NATIVE_ERROR";}
+  return {sent:null,status:"delivery_unknown",diagnostics:{stage,error:failure},note:"Do not retry; inspect group history."};
  }
  async react(g,target,code){
   try{

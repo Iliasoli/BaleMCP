@@ -16,9 +16,13 @@ export function groupCandidates(response){
   const types=[d.ex_info?.ex_peer_type,g?.ex_info?.ex_peer_type].filter(v=>v!==undefined&&v!==null);
   if(!types.length||!types.every(groupType))continue;
   try{
-   const groupId=id(p.id), accessHash=long(hashes.get(groupId)??g?.access_hash??p.access_hash);
-   if(accessHash==="0")continue;
-   result.push({id:groupId,accessHash,title:String(g?.title??"Group "+groupId).slice(0,200),availableReactions:Array.isArray(g?.available_reactions)?g.available_reactions.filter(v=>typeof v==="string"):[]});
+   if(g?.is_member?.value===false)continue;
+   const groupId=id(p.id);
+   const possible=[hashes.get(groupId),g?.access_hash,p.access_hash].filter(v=>v!==undefined&&v!==null).map(long).filter(v=>v!=="0");
+   const real=[...new Set(possible.filter(v=>v!=="1"))];
+   if(real.length>1||(!real.length&&!possible.length))continue;
+   const accessHash=real[0]??"1";
+   result.push({id:groupId,accessHash,canSend:g?.can_send_message?.value??null,title:String(g?.title??"Group "+groupId).slice(0,200),availableReactions:Array.isArray(g?.available_reactions)?g.available_reactions.filter(v=>typeof v==="string"):[]});
   }catch{}
  }
  return result;

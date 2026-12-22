@@ -133,8 +133,8 @@ async function configure(){
  load();backend=instance(state.session,state.policy);
  if(cli==="--disable-send"){state.policy.send=false;state.policy.swa=false;save();say("Sending disabled.");return;}
  if(cli==="--disable-swa"){state.policy.swa=false;save();say("SWA disabled.");return;}
- await backend.group(state.policy.alias);
- if(cli==="--check"){say("Native connection and enrolled group verified. No message sent.");return;}
+ const g=await backend.group(state.policy.alias);
+ if(cli==="--check"){const h=await backend.page(g,Date.now(),5);say("Native connection and enrolled group verified. History returned "+h.rows.length+" entries. No message content printed or message sent.");return;}
  if(cli==="--enable-send"){
   requireThat(await question("Type ENABLE SEND to permit approved group sends, replies and reactions: ")==="ENABLE SEND","CANCELLED");
   state.policy.send=true;
@@ -214,10 +214,10 @@ async function call(name,a){
  if(name==="bale_message_details")return backend.details(g,a.messageRef);
  if(name==="bale_prepare_send"){allowSend();return draft(a.alias,"send",textValue(a.text));}
  if(name==="bale_send_approved"){
-  allowSend();const text=textValue(a.approvedText);consume(a,"send",text);reserve(a.alias,"send",text);return backend.send(g,text);
+  allowSend();requireThat(g.canSend!==false,"GROUP_SEND_PERMISSION_DENIED");const text=textValue(a.approvedText);consume(a,"send",text);reserve(a.alias,"send",text);return backend.send(g,text);
  }
  if(name==="bale_send_swa"){
-  allowSend(true);requireThat(swaCommand(a.userCommand),"EXPLICIT_SWA_REQUIRED");const text=textValue(a.text);reserve(a.alias,"send",text);return backend.send(g,text);
+  allowSend(true);requireThat(g.canSend!==false,"GROUP_SEND_PERMISSION_DENIED");requireThat(swaCommand(a.userCommand),"EXPLICIT_SWA_REQUIRED");const text=textValue(a.text);reserve(a.alias,"send",text);return backend.send(g,text);
  }
  if(name==="bale_prepare_action"){
   allowSend();const action=canonicalAction(a.action);const t=await backend.target(g,action.messageRef);
@@ -227,6 +227,7 @@ async function call(name,a){
  if(name==="bale_execute_action"){
   allowSend();const action=canonicalAction(a.approvedAction);const t=await backend.target(g,action.messageRef);
   if(action.kind==="reaction"&&g.availableReactions.length)requireThat(g.availableReactions.includes(action.code),"REACTION_NOT_AVAILABLE");
+  if(action.kind==="reply")requireThat(g.canSend!==false,"GROUP_SEND_PERMISSION_DENIED");
   consume(a,"action",action);reserve(a.alias,"action",action);
   if(action.kind==="reply")return backend.send(g,action.text,{...t.ref,seq:t.row.seq?.value});
   return backend.react(g,t,action.code);
