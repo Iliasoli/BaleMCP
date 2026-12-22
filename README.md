@@ -7,7 +7,7 @@
 [![Node.js](https://img.shields.io/badge/Node.js-22%2B-43853d?style=flat-square&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 [![Linux](https://img.shields.io/badge/Linux-supported%20target-334155?style=flat-square&logo=linux&logoColor=white)](#linux--altare)
 [![Windows](https://img.shields.io/badge/Windows-supported%20target-2563eb?style=flat-square)](#windows)
-[![MCP](https://img.shields.io/badge/MCP-12%20tools-0f766e?style=flat-square)](#tool-reference)
+[![MCP](https://img.shields.io/badge/MCP-16%20tools-0f766e?style=flat-square)](#tool-reference)
 
 **Connect ChatGPT to an authorized Bale group — without running a browser.**
 
@@ -221,7 +221,7 @@ After the tunnel is connected, refresh the app's tool catalog in ChatGPT. Exampl
 ## Tool reference
 
 <details open>
-<summary><b>12 MCP tools — expand or collapse</b></summary>
+<summary><b>16 MCP tools — expand or collapse</b></summary>
 
 | Tool | Purpose |
 | :--- | :--- |
@@ -236,6 +236,10 @@ After the tunnel is connected, refresh the app's tool catalog in ChatGPT. Exampl
 | `bale_send_swa` | Send plain text after an explicit SWA request |
 | `bale_prepare_action` | Prepare a quoted reply or reaction |
 | `bale_execute_action` | Execute a reviewed and approved action |
+| `bale_group_info` | Approved group metadata |
+| `bale_read_pinned` | Pinned messages |
+| `bale_search_messages` | Bounded text/caption search |
+| `bale_group_activity` | Bounded message and sender counts |
 | `bale_close` | Disconnect without revoking the saved session |
 
 </details>
@@ -317,3 +321,7 @@ BaleMCP's own source does not currently have a repository license file. Do not a
 [Documentation](native/README.md) · [Report an issue](https://github.com/Iliasoli/BaleMCP/issues) · [Source](native/)
 
 </div>
+
+## Native enrichment update
+
+The server now has 16 tools. Sender names use an explicit bounded LoadUsers lookup for only sender IDs observed in the authorized group's returned messages; names may remain unknown when Bale refuses the lookup. Enrollment resolves group titles via a scoped batch lookup. New read-only tools: `bale_group_info`, `bale_read_pinned`, `bale_search_messages` (bounded local search), and `bale_group_activity` (bounded observed-sender counts). Media entries include non-secret metadata and captions, not download credentials. Additional SDK operations involving payments, arbitrary chats, contacts, account settings, member enumeration and group administration are deliberately not exposed. The extra RPCs and sender-name fallback need live verification.

@@ -35,6 +35,8 @@ patch("struct.proto",s=>{
  s=extend(s,"Group","  int64 access_hash = 2;\n  BoolValue is_member = 5;\n  BoolValue can_send_message = 16;\n  ExInfo ex_info = 37;","ex_info = 37");
  s=s.replace("int32 members_count = 20;","Int32Value members_count = 20;");
  s=extend(s,"MessageContainer","  repeated NativeReaction reactions = 6;\n  Int64Value seq = 9;","NativeReaction reactions");
+ s=extend(s,"Message","  NativeLongText long_text_message = 30;\n  NativePoll poll_message = 29;\n  NativeEmpty animated_sticker_message = 24;","NativeLongText long_text_message");
+ if(!s.includes("message NativeLongText {"))s+="\nmessage NativeLongText { string text = 1; }\nmessage NativePoll { string question = 1; }\nmessage NativeEmpty {}\n";
  if(!s.includes("message NativeReaction {"))s+="\nmessage NativeReaction {\n  repeated int32 users = 1;\n  string code = 2;\n  Int64Value cardinality = 3;\n}\n";
  if(!s.includes("message NativeQuoteReference {"))s+="\nmessage NativeQuoteReference {\n  Peer peer = 1;\n  int64 rid = 2;\n  Int64Value date = 3;\n  Int64Value seq = 4;\n}\n";
  s=s.replace("repeated int64 views = 2;","Int64Value views = 2;");
@@ -42,6 +44,8 @@ patch("struct.proto",s=>{
 });
 patch("request.proto",s=>s.replace("struct.InfoMessage reply_to = 5;","struct.NativeQuoteReference reply_to = 5;").replace("struct.Peer ex_peer = 6;","struct.ExPeer ex_peer = 6;"));
 patch("response.proto",s=>extend(s,"LoadHistory","  repeated struct.User users = 2;\n  repeated struct.UserOutPeer user_peers = 3;\n  repeated struct.Group groups = 4;\n  repeated struct.GroupOutPeer group_peers = 5;","struct.User users"));
+patch("request.proto",s=>s.includes("message NativeLoadGroups {")?s:s+"\nmessage NativeLoadGroups { repeated struct.GroupOutPeer peers = 1; }\n");
+patch("response.proto",s=>s.includes("message NativeLoadGroups {")?s:s+"\nmessage NativeLoadGroups { repeated struct.Group groups = 1; }\n");
 // Correct the pinned SDK's unary gRPC-Web data/trailer frame parsing.
 // Original helper accidentally included trailer-frame bytes in the protobuf.
 {

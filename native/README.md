@@ -51,7 +51,7 @@ node server.mjs --enable-swa
 
 If local script execution is blocked, review the scripts and use your organization's approved PowerShell execution policy. The tunnel key is encrypted with Windows user-bound DPAPI. Keep the PowerShell window running, or use your own trusted service/scheduler.
 
-## 12 tools
+## 16 tools
 
 - bale_open, bale_status, bale_approved_chats, bale_close
 - bale_read_recent (50), bale_read_history (200 per call, bounded pages)
@@ -79,3 +79,7 @@ No credentials, browser profiles, group data, or tunnel binaries are included in
 If enrollment fails before the OTP prompt, update the checkout and rebuild the patched SDK with `npm run setup`, then run `npm test`. The login error includes its stage plus an allowlisted RPC/network code, never raw response bodies, phone numbers, OTPs, or tokens. Repeated login attempts may be rate limited. To test connectivity without sending an OTP, use `curl -sS -o /dev/null -w 'HTTP %{http_code}\\n' --connect-timeout 10 --max-time 20 https://next-ws.bale.ai/`. Any HTTP response establishes basic connectivity, not authentication success. Do not disable TLS verification.
 
 If Bale shows a login approval notification, keep the current enrollment terminal open. Only approve a notification that matches the login you initiated. Use the resulting OTP in that same terminal. A terminated authentication transaction cannot be resumed by reusing an older code in this implementation. Domestic Iranian mobile numbers (`09...`) and international notation (`+989...`) are normalized locally. No account registration is attempted; a successful OTP/password validation is still required.
+
+## Native enrichment update
+
+The server now has 16 tools. Sender names use an explicit bounded LoadUsers lookup for only sender IDs observed in the authorized group's returned messages; names may remain unknown when Bale refuses the lookup. Enrollment resolves group titles via a scoped batch lookup. New read-only tools: `bale_group_info`, `bale_read_pinned`, `bale_search_messages` (bounded local search), and `bale_group_activity` (bounded observed-sender counts). Media entries include non-secret metadata and captions, not download credentials. Additional SDK operations involving payments, arbitrary chats, contacts, account settings, member enumeration and group administration are deliberately not exposed. The extra RPCs and sender-name fallback need live verification.

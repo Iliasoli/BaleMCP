@@ -1,4 +1,5 @@
 import {randomBytes} from "node:crypto";
+import {resolveObservedNames,contentMetadata,searchRows,activity} from "./enrichment.mjs";
 import {SafeError,requireThat,groupCandidates,requireGroup,requireOwner,refOf,parseRef,long,timestamp,messageText,exactQuote,verifiedSend,verifiedReaction} from "./policy.mjs";
 const messaging="bale.messaging.v2.Messaging", abacus="bale.abacus.v1.Abacus";
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -21,7 +22,7 @@ export class Backend{
   try{return await this.ws.request(service,method,"request."+request,payload,"response."+response);}
   catch(e){await this.close();throw new SafeError("BALE_RPC_FAILED_"+method.toUpperCase());}
  }
- async groups(targetId=null){
+ async groups(targetId=null,resolveTitles=false){
   const groups=new Map();let before=Date.now();
   for(let page=0;page<12;page++){
    const r=await this.rpc(messaging,"LoadDialogs","LoadDialogs","LoadDialogs",{min_date:before,limit:40,exclude_pinned_dialogs:page>0});
@@ -32,15 +33,18 @@ export class Backend{
    const dates=ds.map(d=>Number(d.sort_date)).filter(n=>Number.isSafeInteger(n)&&n>0);
    if(!dates.length)break;const next=Math.min(...dates);if(next>=before)break;before=next;
   }
-  return [...groups.values()];
+  const list=[...groups.values()];
+  if(resolveTitles){for(let i=0;i<Math.min(list.length,480);i+=40){const batch=list.slice(i,i+40);try{const result=await this.rpc("bale.groups.v1.Groups","LoadGroups","NativeLoadGroups","NativeLoadGroups",{peers:batch.map(g=>({group_id:Number(g.id),access_hash:g.accessHash}))});const labels=new Map((result.groups??[]).map(g=>[String(g.id),g]));for(const g of batch){const label=labels.get(g.id);if(typeof label?.title==="string"&&label.title.trim())g.title=label.title.slice(0,200);}}catch{break;}}}
+  return list;
  }
  async group(alias){requireThat(alias===this.policy.alias,"GROUP_NOT_APPROVED");return requireGroup(await this.groups(this.policy.groupId),this.policy,alias);}
  peer(g){return {type:2,id:Number(g.id),access_hash:g.accessHash};}
  async page(g,before,limit){
   const r=await this.rpc(messaging,"LoadHistory","LoadHistory","LoadHistory",{peer:this.peer(g),date:before,load_mode:2,limit});
   requireThat(Array.isArray(r.history)||r.history===undefined,"UNEXPECTED_HISTORY");
-  const names=new Map((r.users??[]).filter(u=>u.id&&typeof u.name==="string").map(u=>[String(u.id),u.name.slice(0,200)]));
-  return {rows:r.history??[],names};
+  const rows=r.history??[];
+  const names=await resolveObservedNames(rows,r,this.rpc.bind(this));
+  return {rows,names};
  }
  async history(g,limit=50,before=Date.now()){
   requireThat(Number.isInteger(limit)&&limit>=1&&limit<=200,"INVALID_LIMIT");
@@ -65,7 +69,7 @@ export class Backend{
   if(selected.length===limit)nextBefore=Number(selected.at(-1).date);
   return {rows:selected,names,nextBefore,endReason,partial:true};
  }
- present(row,names){return {messageRef:refOf(row),date:new Date(timestamp(row.date)).toISOString(),senderName:names.get(String(row.sender_uid))??null,outgoing:String(row.sender_uid)===this.policy.owner,text:messageText(row)};}
+ present(row,names){return {messageRef:refOf(row),date:new Date(timestamp(row.date)).toISOString(),senderName:names.get(String(row.sender_uid))??null,outgoing:String(row.sender_uid)===this.policy.owner,text:messageText(row),content:contentMetadata(row)};}
  async target(g,messageRef){
   const r=parseRef(messageRef), batch=await this.page(g,r.date+1,40);
   const row=batch.rows.find(x=>{try{return refOf(x)===r.rid+"|"+r.date;}catch{return false;}});
@@ -81,6 +85,9 @@ export class Backend{
    t={row,names:recent.names,ref:parseRef(refOf(row))};
   }else t=await this.target(g,messageRef);
   const names=new Map([...recent.names,...t.names]);
+  const knownReactors=(t.row.reactions??[]).flatMap(r=>r.users??[]).slice(0,200);
+  const missing=knownReactors.filter(uid=>!names.has(String(uid)));
+  if(missing.length){for(const [k,v] of await resolveObservedNames([],{users:[]},this.rpc.bind(this),missing))names.set(k,v);}
   const reactions=Array.isArray(t.row.reactions)?t.row.reactions.map(r=>({
    code:r.code??null,count:r.cardinality?.value===undefined?null:String(r.cardinality.value),
    knownReactors:(r.users??[]).map(uid=>({name:names.get(String(uid))??null,isSelf:String(uid)===this.policy.owner})),complete:false
@@ -92,6 +99,25 @@ export class Backend{
    if(v!==undefined&&/^\d+$/.test(String(v)))views=String(v);
   }catch{}
   return {message:this.present(t.row,names),reactions,viewCount:views,readerIdentities:null,replies:recent.rows.filter(row=>exactQuote(row,t.ref,g.id)).map(row=>this.present(row,names)),replyCoverage:"latest up to 200 messages; partial"};
+ }
+ async groupInfo(g){
+  const x=await this.rpc("bale.groups.v1.Groups","GetFullGroup","GetFullGroup","GetFullGroup",{peer:{group_id:Number(g.id),access_hash:g.accessHash}});
+  const f=x.full_group;requireThat(f&&String(f.id)===g.id&&f.is_member?.value!==false,"GROUP_METADATA_UNVERIFIED");
+  return {title:typeof f.title==="string"?f.title.slice(0,200):g.title,about:typeof f.about?.value==="string"?f.about.value.slice(0,1000):null,memberCount:Number.isSafeInteger(f.members_count?.value)?f.members_count.value:null,availableReactions:(f.available_reactions??[]).filter(x=>typeof x==="string").slice(0,50),canSend:g.canSend};
+ }
+ async pinned(g,limit){
+  const result=await this.rpc(messaging,"LoadPinnedMessages","LoadPinnedMessages","LoadPinnedMessages",{peer:this.peer(g)});
+  const rows=(result.pinned_messages??[]).filter(row=>{try{refOf(row);return true;}catch{return false;}}).slice(0,limit);
+  const names=await resolveObservedNames(rows,result,this.rpc.bind(this));
+  return {messages:rows.map(r=>this.present(r,names)),partial:true};
+ }
+ async search(g,query,limit,before){
+  const h=await this.history(g,limit,before);
+  return {scanned:h.rows.length,messages:searchRows(h.rows,query).map(r=>this.present(r,h.names)),nextBefore:h.nextBefore,partial:true};
+ }
+ async activity(g,limit,before){
+  const h=await this.history(g,limit,before);
+  return {...activity(h.rows,h.names,this.policy.owner),nextBefore:h.nextBefore};
  }
  async send(g,text,reply){
   const rid=(randomBytes(8).readBigUInt64BE()&((1n<<63n)-1n)||1n).toString();
