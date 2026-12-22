@@ -169,3 +169,8 @@ The existing automatic-reply mode now processes native event queues on a 1-secon
 ### V2.1 Beta 3 — poll client compatibility candidate
 
 New publications include a zero-vote initial result envelope with matching registered poll ID in both fields and every option ID. Conflicting poll IDs are rejected; poll details distinguish an absent envelope, an empty aggregate result and RPC failure. No existing poll is automatically edited or republished. The private protocol schema supports these fields, but the voting UI fix and mode mapping are not yet live verified. Test a new explicitly approved poll after deployment; do not retry an uncertain publication. Four additional tests (96 expected total).
+
+
+### V2.1 Beta 4 — remove shared operation quota
+
+The former general 30-tool-operations/hour counter is removed. Reads and other tool operations no longer consume a shared allowance with automatic replies; `bale_event_status.autoReplyLimits.sharedToolCallsPerHour` is `null`. The independent persistent 30 automatic attempts/hour and 100/day, 10-second automatic and 30-second manual cooldowns, exact-event deduplication, 5-minute failure backoff, group allowlist, host approvals and upstream restrictions remain unchanged. This does not change any Bale or OpenAI service limits. Restart after running the full tests.
