@@ -6,7 +6,9 @@ export function timestamp(value){const n=Number(value);requireThat(Number.isSafe
 export function refOf(row){return long(row.rid)+"|"+timestamp(row.date);}
 export function parseRef(ref){const parts=String(ref).split("|");requireThat(parts.length===2,"INVALID_MESSAGE_REF");return {rid:long(parts[0]),date:timestamp(parts[1])};}
 export function groupType(value){return value===2||value==="2"||value==="EX_PEER_TYPE_GROUP";}
-export function groupCandidates(response){
+export function channelType(value){return value===3||value==="3"||value==="EX_PEER_TYPE_CHANNEL";}
+export function groupCandidates(response,kind="group"){
+ const typeCheck=kind==="channel"?channelType:groupType;
  const groups=new Map((response.groups??[]).map(g=>[String(g.id),g]));
  const hashes=new Map((response.group_peers??[]).map(g=>[String(g.group_id),g.access_hash]));
  const result=[];
@@ -14,7 +16,7 @@ export function groupCandidates(response){
   const p=d.peer;if(!p||Number(p.type)!==2)continue;
   const g=groups.get(String(p.id));
   const types=[d.ex_info?.ex_peer_type,g?.ex_info?.ex_peer_type].filter(v=>v!==undefined&&v!==null);
-  if(!types.length||!types.every(groupType))continue;
+  if(!types.length||!types.every(typeCheck))continue;
   try{
    if(g?.is_member?.value===false)continue;
    const groupId=id(p.id);

@@ -34,3 +34,5 @@ test("upstream RPC/connection failures trigger conservative pause, local denials
 });
 
 test("image events cannot authorize automatic replies",()=>{assert.throws(()=>authorizeEventReply({...input,event:{...event,data:{...event.data,image:{mimeType:"image/png",sizeBytes:30}}}}),/AUTO_REPLY_IMAGE_NOT_ENABLED/);});
+
+test("channel events never authorize automatic replies even if their alias matches",()=>{assert.throws(()=>authorizeEventReply({...input,event:{...event,data:{...event.data,sourceKind:"channel"}}}),/CHANNEL_READ_ONLY/);});

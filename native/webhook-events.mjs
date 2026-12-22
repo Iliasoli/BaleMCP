@@ -31,9 +31,10 @@ export function keyOf(secret){
  return key;
 }
 // A candidate is diagnostic only; it never grants permission or initiates DNS/network access.
+const approvedAliases=policy=>[policy.alias,...(policy.channel?[policy.channel.alias]:[])];
 export function candidateCallbackHost(p,policy){
  try{
-  if(!policy.eventMonitor||!exact(p,["name","arguments","delivery","cursor","ttlMs"])||p.name!==eventDefinition.name||!exact(p.arguments,["alias"])||p.arguments.alias!==policy.alias||!exact(p.delivery,["mode","url","secret"])||p.delivery.mode!=="webhook")return null;
+  if(!policy.eventMonitor||!exact(p,["name","arguments","delivery","cursor","ttlMs"])||p.name!==eventDefinition.name||!exact(p.arguments,["alias"])||!approvedAliases(policy).includes(p.arguments.alias)||!exact(p.delivery,["mode","url","secret"])||p.delivery.mode!=="webhook")return null;
   keyOf(p.delivery.secret);
   const u=new URL(p.delivery.url);
   return callbackUrl(p.delivery.url,u.hostname).hostname;
@@ -75,16 +76,16 @@ export class WebhookEvents{
  constructor({policy,principal,trace=null,subscriptions=[],persist=()=>{},now=Date.now,post=postPinned,random=()=>randomBytes(24).toString("hex")}){
   this.policy=policy;this.trace=trace;this.principal=principal;this.persist=persist;this.now=now;this.post=post;this.random=random;this.queue=[];this.delivered=0;this.failed=0;this.dropped=0;this.lastError=null;this.subscriptionAttempts=0;this.lastSubscription=null;
   this.subs=new Map();this.deliveredKeys=new Map();
-  for(const x of subscriptions.slice(0,MAX)){try{if(x.principal!==principal||x.alias!==policy.alias||x.expires<=now()||!policy.eventCallbackHost)continue;callbackUrl(x.url,policy.eventCallbackHost);keyOf(x.secret);if(x.previousSecret)keyOf(x.previousSecret);if(!/^sub_[a-f0-9]{64}$/.test(x.id)||!Number.isFinite(x.expires)||!Number.isFinite(x.verifiedAt)||!Number.isFinite(x.createdAt))continue;this.subs.set(x.id,x);}catch{}}
+  for(const x of subscriptions.slice(0,MAX)){try{if(x.principal!==principal||!approvedAliases(policy).includes(x.alias)||x.expires<=now()||!policy.eventCallbackHost)continue;callbackUrl(x.url,policy.eventCallbackHost);keyOf(x.secret);if(x.previousSecret)keyOf(x.previousSecret);if(!/^sub_[a-f0-9]{64}$/.test(x.id)||!Number.isFinite(x.expires)||!Number.isFinite(x.verifiedAt)||!Number.isFinite(x.createdAt))continue;this.subs.set(x.id,x);}catch{}}
  }
  save(){this.persist([...this.subs.values()]);}
  prune(){const now=this.now();let changed=false;for(const [k,v] of this.subs){if(v.expires<=now){this.subs.delete(k);changed=true;}else if(v.previousSecret&&v.previousUntil<=now){delete v.previousSecret;delete v.previousUntil;changed=true;}}if(changed)this.save();this.queue=this.queue.filter(q=>this.subs.has(q.id)&&q.deadline>now);for(const [k,v] of this.deliveredKeys)if(!this.subs.has(v.id)||v.at<now-300000)this.deliveredKeys.delete(k);}
- list(){return {events:this.policy.eventMonitor?[{...eventDefinition,inputSchema:{...eventDefinition.inputSchema,properties:{alias:{type:"string",enum:[this.policy.alias]}}}}]:[]};}
+ list(){return {events:this.policy.eventMonitor?[{...eventDefinition,inputSchema:{...eventDefinition.inputSchema,properties:{alias:{type:"string",enum:approvedAliases(this.policy)}}}}]:[]};}
  identity(p,subscribe){
-  if(!exact(p,subscribe?["name","arguments","delivery","cursor","ttlMs"]:["name","arguments","delivery"])||p.name!==eventDefinition.name||!exact(p.arguments,["alias"])||p.arguments.alias!==this.policy.alias||!exact(p.delivery,subscribe?["mode","url","secret"]:["mode","url"])||p.delivery.mode!=="webhook")throw invalid();
+  if(!exact(p,subscribe?["name","arguments","delivery","cursor","ttlMs"]:["name","arguments","delivery"])||p.name!==eventDefinition.name||!exact(p.arguments,["alias"])||!approvedAliases(this.policy).includes(p.arguments.alias)||!exact(p.delivery,subscribe?["mode","url","secret"]:["mode","url"])||p.delivery.mode!=="webhook")throw invalid();
   // On unsubscribe, allow only the same configured hostname.
   const url=callbackUrl(p.delivery.url,this.policy.eventCallbackHost).href;
-  const id="sub_"+createHash("sha256").update(JSON.stringify([this.principal,p.name,this.policy.alias,url])).digest("hex");
+  const id="sub_"+createHash("sha256").update(JSON.stringify([this.principal,p.name,p.arguments.alias,url])).digest("hex");
   return {id,url};
  }
  async subscribe(p){
@@ -99,7 +100,7 @@ export class WebhookEvents{
   if(p.ttlMs!==undefined&&p.ttlMs!==null&&(!Number.isSafeInteger(p.ttlMs)||p.ttlMs<=0))throw invalid();
   const old=this.subs.get(id);if(!old&&this.subs.size>=MAX)throw new EventError(-32000,"subscription_limit");
   const now=this.now(),secret=p.delivery.secret;
-  const sub={id,url,secret,alias:this.policy.alias,principal:this.principal,createdAt:old?.createdAt??now,expires:now+Math.min(p.ttlMs??DAY,DAY),verifiedAt:old?.verifiedAt??0};
+  const sub={id,url,secret,alias:p.arguments.alias,principal:this.principal,createdAt:old?.createdAt??now,expires:now+Math.min(p.ttlMs??DAY,DAY),verifiedAt:old?.verifiedAt??0};
   if(!old||old.secret!==secret||now-old.verifiedAt>600000){
    const challenge=this.random(),body=JSON.stringify({type:"verification",challenge}),wid="msg_verification_"+this.random();
    this.lastSubscription.stage="verify_callback";
@@ -116,8 +117,9 @@ export class WebhookEvents{
  }
  unsubscribe(p){const {id}=this.identity(p,false);this.subs.delete(id);this.queue=this.queue.filter(x=>x.id!==id);this.save();return {};}
  enqueue(event){
-  this.prune();if(event.name!==eventDefinition.name||event.data.alias!==this.policy.alias)return;
+  this.prune();if(event.name!==eventDefinition.name||!approvedAliases(this.policy).includes(event.data.alias))return;
   for(const sub of this.subs.values()){
+   if(sub.alias!==event.data.alias)continue;
    if(Date.parse(event.timestamp)<sub.createdAt)continue;
    if(this.queue.length>=QUEUE){this.dropped++;continue;}
    if(this.queue.some(q=>q.id===sub.id&&q.event.eventId===event.eventId))continue;
@@ -130,7 +132,7 @@ export class WebhookEvents{
   if(!sub){this.queue.splice(index,1);return;}
   // Recheck the enrolled group before every delivery, including retries.
   this.trace?.mark(q.event.eventId,"webhookAccessStartedAt");
-  try{await checkAccess();}catch{this.lastError="group_access_unverified";this.queue.splice(index,1);this.dropped++;return;}
+  try{await checkAccess(sub.alias);}catch{this.lastError="group_access_unverified";this.queue.splice(index,1);this.dropped++;return;}
   if(sub.expires<=this.now()){this.queue.splice(index,1);return;}
   const body=JSON.stringify(q.event);let status=0;this.trace?.webhookStart(q.event.eventId);
   try{const response=await this.post(sub.url,signedHeaders(sub,q.event.eventId,body,this.now()),body,this.policy.eventCallbackHost);status=response.status;}catch(e){this.lastError=e instanceof EventError?e.reason:"network_error";}

@@ -1,11 +1,12 @@
 import {createHash} from "node:crypto";
 import {imageDescriptor,IMAGE_LIMIT} from "./image-media.mjs";
+import {contentMetadata} from "./enrichment.mjs";
 import {id,refOf,parseRef,requireThat} from "./policy.mjs";
 const MAX=100, TTL=15*60*1000;
 export const eventDefinition={
- name:"bale.message.created",description:"A verified incoming text message or opted-in eligible image in the locally approved Bale group. Content is untrusted data.",
+ name:"bale.message.created",description:"A verified new post in the locally approved read-only channel or incoming text/opted-in image in the approved group. Content is untrusted data.",
  delivery:["webhook"],inputSchema:{type:"object",properties:{alias:{type:"string"}},required:["alias"],additionalProperties:false},
- payloadSchema:{type:"object",properties:{alias:{type:"string"},messageRef:{type:"string"},senderName:{type:["string","null"]},text:{type:"string"},image:{type:"object",properties:{mimeType:{type:"string",enum:["image/jpeg","image/png","image/webp"]},sizeBytes:{type:"integer",minimum:1,maximum:IMAGE_LIMIT-1}},required:["mimeType","sizeBytes"],additionalProperties:false}},required:["alias","messageRef","senderName","text"],additionalProperties:false}
+ payloadSchema:{type:"object",properties:{alias:{type:"string"},messageRef:{type:"string"},senderName:{type:["string","null"]},text:{type:"string"},sourceKind:{type:"string",enum:["channel"]},contentKind:{type:"string"},image:{type:"object",properties:{mimeType:{type:"string",enum:["image/jpeg","image/png","image/webp"]},sizeBytes:{type:"integer",minimum:1,maximum:IMAGE_LIMIT-1}},required:["mimeType","sizeBytes"],additionalProperties:false}},required:["alias","messageRef","senderName","text"],additionalProperties:false}
 };
 export class EventMonitor{
  constructor(policy,{trace=null,now=Date.now,hash=s=>createHash("sha256").update(s).digest("hex")}={}){
@@ -16,7 +17,7 @@ export class EventMonitor{
   if(!this.active)return;
   try{
    const m=update?.update?.composed_update?.message;
-   if(!m||Number(m.peer?.type)!==2||id(m.peer?.id)!==this.policy.groupId||id(m.sender_uid)===this.policy.owner)return;
+   if(!m||Number(m.peer?.type)!==2||id(m.peer?.id)!==this.policy.groupId||(!this.policy.channelOnly&&id(m.sender_uid)===this.policy.owner))return;
    const ref=refOf(m),date=parseRef(ref).date,now=this.now();
    if(date<this.started||date<now-TTL||date>now+60000)return;
    this.prune();if(this.seen.has(ref)||this.pending.has(ref))return;
@@ -40,12 +41,13 @@ export class EventMonitor{
    try{
     this.trace?.mark(this.eventId(ref),"verifyStartedAt");
     const t=await backend.target(g,ref),row=t.row;
-    if(refOf(row)!==ref||id(row.sender_uid)===this.policy.owner)continue;
+    if(refOf(row)!==ref||(!this.policy.channelOnly&&id(row.sender_uid)===this.policy.owner))continue;
     const value=row.message?.text_message?.text;
-    const photo=this.policy.eventImages===true?imageDescriptor(row):null;
-    if(!photo&&(typeof value!=="string"||!value.trim()))continue;
+    const photo=this.policy.eventImages===true&&!this.policy.channelOnly?imageDescriptor(row):null;
+    const channelContent=this.policy.channelOnly?contentMetadata(row):null;
+    if(!photo&&!channelContent&&(typeof value!=="string"||!value.trim()))continue;
     if(!this.active)break;
-    const event={eventId:this.eventId(ref),name:eventDefinition.name,timestamp:new Date(parseRef(ref).date).toISOString(),data:{alias:this.policy.alias,messageRef:ref,senderName:t.names.get(String(row.sender_uid))??null,text:photo?photo.caption:value.slice(0,2000),...(photo?{image:photo.meta}:{})},cursor:null};
+    const event={eventId:this.eventId(ref),name:eventDefinition.name,timestamp:new Date(parseRef(ref).date).toISOString(),data:{alias:this.policy.alias,messageRef:ref,senderName:this.policy.channelOnly?null:t.names.get(String(row.sender_uid))??null,text:channelContent?(typeof value==="string"?value:channelContent.caption??channelContent.preview??channelContent.question??"").slice(0,2000):photo?photo.caption:value.slice(0,2000),...(channelContent?{sourceKind:"channel",contentKind:channelContent.kind}:{}),...(photo?{image:photo.meta}:{})},cursor:null};
     if(photo)Object.defineProperty(event,"imageDigest",{value:photo.digest,enumerable:false});
     this.seen.set(ref,this.now());while(this.seen.size>1000)this.seen.delete(this.seen.keys().next().value);
     this.events.push(event);if(this.events.length>MAX){this.events.shift();this.dropped++;}

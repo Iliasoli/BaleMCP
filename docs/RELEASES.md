@@ -1,3 +1,9 @@
+# V2.3.4 Native — read-only channel events
+
+One separately enrolled read-only channel; alias-isolated webhook subscriptions, native update verification, text/caption and attachment-kind notifications. Group writes, image support and experimental missing-member fallback retained. No channel sends or auto replies. Requires SDK setup if upgrading from before 2.3.3 beta. Live channel and Dot event tests pending.
+
+---
+
 # V2.3.3-beta.1 Native — alternate scoped member lookup
 
 Experimental fallback for malformed partial rosters. Exact UID and role verification remain required. Rebuild pinned SDK and test. All 50 tools and opt-in image support retained. Live fallback unverified.

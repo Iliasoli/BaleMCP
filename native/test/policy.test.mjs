@@ -16,3 +16,5 @@ test("quote must match group, rid and date",()=>{const r=parseRef("5|17300000000
 test("delivery verified by exact outgoing rid and text",()=>{assert.ok(verifiedSend([row],{rid:"9",owner:"10",text:"test"}));assert.equal(verifiedSend([row],{rid:"9",owner:"11",text:"test"}),undefined);});
 test("reaction checks self",()=>{assert.equal(verifiedReaction(row,"10","👍"),true);assert.equal(verifiedReaction(row,"11","👍"),false);});
 test("reply action exact schema",()=>{assert.deepEqual(canonicalAction({kind:"reply",messageRef:"5|1730000000000",text:"hello"}),{kind:"reply",messageRef:"5|1730000000000",text:"hello"});assert.throws(()=>canonicalAction({kind:"reaction",messageRef:"5|1730000000000",code:"👍",extra:1}));});
+
+test("channel candidates are separately typed and do not enter group enrollment",()=>{const c={...res,dialogs:[{...group,ex_info:{ex_peer_type:"EX_PEER_TYPE_CHANNEL"}}]};assert.equal(groupCandidates(c,"channel")[0].id,"100");assert.deepEqual(groupCandidates(c),[]);assert.deepEqual(groupCandidates(res,"channel"),[]);assert.deepEqual(groupCandidates({...c,groups:[{id:100,is_member:{value:false}}]},"channel"),[]);});

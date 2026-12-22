@@ -25,11 +25,11 @@ export class Backend{
   try{return await this.ws.request(service,method,"request."+request,payload,"response."+response);}
   catch(e){await this.close();throw new SafeError("BALE_RPC_FAILED_"+method.toUpperCase());}
  }
- async groups(targetId=null,resolveTitles=false){
+ async groups(targetId=null,resolveTitles=false,kind="group"){
   const groups=new Map();let before=Date.now();
   for(let page=0;page<12;page++){
    const r=await this.rpc(messaging,"LoadDialogs","LoadDialogs","LoadDialogs",{min_date:before,limit:40,exclude_pinned_dialogs:page>0});
-   for(const g of groupCandidates(r))groups.set(g.id,g);
+   for(const g of groupCandidates(r,kind))groups.set(g.id,g);
    if(targetId&&groups.has(targetId))break;
    const ds=Array.isArray(r.dialogs)?r.dialogs:[];
    if(!ds.length)break;
@@ -41,6 +41,19 @@ export class Backend{
   return list;
  }
  async group(alias){requireThat(alias===this.policy.alias,"GROUP_NOT_APPROVED");return requireGroup(await this.groups(this.policy.groupId),this.policy,alias);}
+ async channels(){return this.groups(null,true,"channel");}
+ async verifyChannel(g){
+  const x=await this.rpc("bale.groups.v1.Groups","GetFullGroup","GetFullGroup","NativeGroupSummary",{peer:{group_id:Number(g.id),access_hash:g.accessHash}});
+  requireThat(String(x?.full_group?.id)===g.id&&x?.full_group?.is_member?.value===true,"CHANNEL_MEMBERSHIP_UNVERIFIED");
+  return g;
+ }
+ async channel(alias){
+  const c=this.policy.channel;
+  requireThat(c&&alias===c.alias&&c.id!==this.policy.groupId,"CHANNEL_NOT_APPROVED");
+  const found=(await this.groups(c.id,false,"channel")).find(g=>g.id===c.id);
+  requireThat(found,"CHANNEL_NOT_FOUND_OR_NOT_VERIFIED");
+  return this.verifyChannel(found);
+ }
  peer(g){return {type:2,id:Number(g.id),access_hash:g.accessHash};}
  async page(g,before,limit,resolveNames=true){
   const r=await this.rpc(messaging,"LoadHistory","LoadHistory","LoadHistory",{peer:this.peer(g),date:before,load_mode:2,limit});

@@ -1,6 +1,6 @@
 # BaleMCP V2 Native Ultimate — deployment and operations
 
-For **2.3.3-beta.1 Native**, follow the [queue and moderation guide](QUEUE-AND-MODERATION.md). It supersedes the earlier beta limits below. Checking out an older release tag removes the new tools.
+For **2.3.4 Native**, follow the [queue and moderation guide](QUEUE-AND-MODERATION.md). It supersedes the earlier beta limits below. Checking out an older release tag removes the new tools.
 
 The historical installation examples below originated in V2.0.0; stay on the Native 2.3 checkout for the current tool set. Start read-only and enable only capabilities you need. See the [root README](../README.md) for verified features and limits.
 
@@ -222,3 +222,9 @@ Suggested Dot task addition: “When a verified event has `data.image`, call `ba
 ## Missing-member lookup beta
 
 If `LoadMembers` returns a malformed partial roster, `bale_member_info` and member removal preparation can try the same group's exact-ID member query and `GetFullGroup` membership data. An exact UID and explicit non-admin role must be returned before removal can be prepared. Unknown members/roles and owners/admins remain protected. Rebuild the pinned SDK with `npm run setup` before running tests; the alternate decoder is newly added. The fallback is experimental and may still fail if Bale omits the member.
+
+## V2.3.4 — read-only channel notifications
+
+With both services stopped, use `node server.mjs --add-channel`, select one locally discovered Bale channel, choose a distinct alias such as `news`, and type `ADD CHANNEL` after confirming permission to share its posts with the configured AI callback. The selected channel must have explicit channel classification and verified current membership. Remove with `node server.mjs --remove-channel`; replacing it removes the former channel subscription. The original writable group stays enrolled.
+
+Restart and refresh MCP event discovery. In Dot add a **separate** subscription to `bale.message.created` with `{"alias":"news"}`, using your actual alias, without duplicating or replacing the existing school subscription. Channel events have `data.sourceKind:"channel"`, `data.contentKind`, the channel alias, and up to 2,000 characters of text/caption. Non-text posts produce a kind notification only; channel image bytes are not shared. Only newly observed native updates are verified against channel history. There is no replay, polling fallback, channel write or automatic reply. `bale_recent_events` accepts the channel alias, `bale_event_status` reports its monitor, and `bale_approved_chats` lists the optional read-only alias. All other group tools reject channel aliases. Existing group image settings are unchanged. Channel event delivery and Dot subscription availability still need live validation.

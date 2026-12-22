@@ -1,4 +1,4 @@
-# BaleMCP Native 2.3.2
+# BaleMCP Native 2.3.4
 
 The native server exposes 50 tools in one locally enrolled group. Native 2.3 supports `messageRef` in `bale_prepare_mentions` to select a single sender without a display name. Use `bale_guard_help` for the [optional Persian guard](GUARD.fa.md). The native approval rules below apply to the MCP server. The separate bot runs only when explicitly configured and started. Live Bale writes still need validation in a consenting test group.
 
@@ -81,3 +81,5 @@ These are local controls. Bale can impose additional restrictions. [Bale's offic
 ## 2.3.1 roster hotfix
 
 Malformed member IDs are skipped and counted in `invalidRecords`; valid pagination continues within existing bounds. Any skipped row prevents claiming complete coverage. Moderation still requires a verified owner permission and exact current non-admin target. `MEMBER_ROLE_UNVERIFIED` means the target's role is unknown; `MEMBER_NOT_VERIFIED` means the target was not observed. An acknowledged removal from a partial roster is not proof of removal. No invalid IDs are guessed or modified.
+
+Channel notifications are separately enrolled and read-only; none of the write or moderation procedures in this guide apply to a channel.

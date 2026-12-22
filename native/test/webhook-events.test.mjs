@@ -22,3 +22,20 @@ test("bounded retry preserves id, group access checked and 410 removes subscript
 test("expiry, secret rotation and principal binding",async()=>{let time=now;const f=fixture({clock:()=>time});const first=await f.manager.subscribe(params);const second=await f.manager.subscribe({...params,ttlMs:1000,delivery:{...params.delivery,secret:secret2}});assert.equal(first.id,second.id);assert.equal(f.calls.length,2);assert.equal(f.saved[0].previousSecret,secret);const wrong=new WebhookEvents({policy,principal:"different",subscriptions:f.saved,now:()=>time});assert.equal(wrong.status().subscriptions,0);time+=2000;assert.equal(f.manager.status().subscriptions,0);});
 
 test("reply eligibility requires successful delivery to an active subscription",async()=>{const f=fixture();await f.manager.subscribe(params);f.manager.enqueue(evt);assert.equal(f.manager.hasDelivered(evt.eventId),false);await f.manager.tick(async()=>{});assert.equal(f.manager.hasDelivered(evt.eventId),true);f.manager.unsubscribe({name:params.name,arguments:params.arguments,delivery:{mode:"webhook",url}});assert.equal(f.manager.hasDelivered(evt.eventId),false);});
+
+test("group and channel subscriptions are isolated and access rechecked for the correct alias",async()=>{
+ const calls=[],checks=[];let saved=[];
+ const scoped={...policy,channel:{id:"200",alias:"news"}};
+ const manager=new WebhookEvents({policy:scoped,principal:"owner",now:()=>now,persist:v=>{saved=structuredClone(v);},random:()=>"testchallenge",post:async(u,h,b)=>{calls.push({h,b});return {status:200,body:JSON.stringify({challenge:JSON.parse(b).challenge})};}});
+ const groupSub=await manager.subscribe(params);
+ const channelSub=await manager.subscribe({...params,arguments:{alias:"news"}});
+ assert.notEqual(groupSub.id,channelSub.id);
+ assert.deepEqual(manager.list().events[0].inputSchema.properties.alias.enum,["school","news"]);
+ manager.enqueue({...evt,eventId:"evt_channel",data:{...evt.data,alias:"news",sourceKind:"channel"}});
+ assert.equal(manager.status().queued,1);
+ await manager.tick(async alias=>checks.push(alias));
+ assert.deepEqual(checks,["news"]);assert.equal(calls.at(-1).h["X-MCP-Subscription-Id"],channelSub.id);
+ manager.enqueue(evt);await manager.tick(async alias=>checks.push(alias));assert.deepEqual(checks,["news","school"]);assert.equal(calls.at(-1).h["X-MCP-Subscription-Id"],groupSub.id);
+ const restored=new WebhookEvents({policy,principal:"owner",subscriptions:saved,now:()=>now});assert.equal(restored.status().subscriptions,1);
+ await assert.rejects(manager.subscribe({...params,arguments:{alias:"unknown"}}));
+});
