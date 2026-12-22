@@ -8,6 +8,7 @@ import {createRequire} from "node:module";
 import {fileURLToPath} from "node:url";
 import {Backend} from "./backend.mjs";
 import {authFailure} from "./auth-diagnostics.mjs";
+import {normalizePhone,authTransaction,normalizeCode} from "./auth-flow.mjs";
 import {SafeError,requireThat,id,requireOwner,textValue,swaCommand,canonicalAction,parseRef} from "./policy.mjs";
 
 // The tunnel's key is not needed by the MCP child. Never output credentials.
@@ -89,26 +90,24 @@ async function question(prompt,secret=false){
  try{return await rl.question("");}finally{rl.close();process.stderr.write("\n");}
 }
 async function login(){
- const {Client}=sdk(), phone=(await question("Your existing Bale phone number (international format, e.g. +98...): ",true)).trim();
- requireThat(/^\+?[0-9]{8,15}$/.test(phone),"INVALID_PHONE");
+ const {Client}=sdk(), phone=normalizePhone(await question("Your existing Bale mobile number (09... or +989...; hidden): ",true));
  const c=new Client(phone,{grpc:{maxRetries:0},sessionDir:dir,sessionName:"unused"});
  let stage="START_PHONE_AUTH";
  try{
   say("Requesting login code from Bale...");
   const start=await c.start_phone_auth(phone);
-  requireThat(typeof start.transaction_hash==="string"&&start.transaction_hash.length>0,"BALE_AUTH_NO_TRANSACTION");
-  requireThat(start.is_registered===true,"EXISTING_ACCOUNT_REQUIRED");
-  say("Bale accepted the login request.");
-  const code=(await question("Bale login code (hidden): ",true)).trim();
+  const tx=authTransaction(start);
+  say("Bale accepted the login request. If your existing Bale app shows a new login request, approve it only if it matches this attempt. Keep this terminal open while receiving your code.");
+  const code=normalizeCode(await question("Bale login code (hidden): ",true));
   requireThat(/^\d{3,10}$/.test(code),"INVALID_CODE");
   let result;
   stage="VALIDATE_CODE";
-  try{result=await c.validate_code(start.transaction_hash,code);}
+  try{result=await c.validate_code(tx,code);}
   catch(e){
    if(!/password/i.test(String(e?.message??"")))throw e;
    const password=await question("Bale two-step password (hidden): ",true);
    stage="VALIDATE_PASSWORD";
-   result=await c.validate_password(start.transaction_hash,password);
+   result=await c.validate_password(tx,password);
   }
   stage="SESSION_RESPONSE";
   requireThat(result.user?.id&&result.jwt?.value,"BALE_AUTH_RESPONSE_INCOMPLETE");
