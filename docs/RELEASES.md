@@ -1,3 +1,9 @@
+# V2.2.0 Ultimate Native (experimental prerelease)
+
+Consolidates all V2.2 Betas 1–5 including the three commits on `codex/queue-controls`. 49 scoped tools; optional approved batch queue and individual member removal, queue scheduling/pause/resume and bulk own-message cleanup, message inspection/edit/delete/pin, explicitly approved frozen range cleanup, configurable eligible manual pacing, and separately configured Persian Guard using the official bot API. Automatic reply limits remain 10 seconds, 30/hour and 100/day. Existing enrollment and tunnel settings are retained. Guard is not an alternative full MCP Bot Mode and remains off until separately configured and run. All existing approval and permission checks remain. Experimental source-only release; full test run and live moderation validation pending. See the current queue/moderation guide and Persian Guard guide.
+
+---
+
 # V2.1.0 Ultimate Native (experimental prerelease)
 
 Consolidates V2.1 Betas 1–6 with native UID mentions. 26 tools, automatic event replies, faster event processing, group roster and sender IDs, per-event latency tracing, no shared hourly tool budget. Poll fixes carried forward. Earlier beta deployment verified real webhook delivery, automatic reply transmission and member retrieval; final release tests and actual mention notifications pending. Source only; private state, credentials and runtime executables excluded. Existing local state and subscriptions can be reused.

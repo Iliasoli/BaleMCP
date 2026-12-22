@@ -1,27 +1,27 @@
 <div align="center">
 
-<img src="docs/assets/hero.svg" alt="BaleMCP V2.1 Ultimate Native — browserless, event-capable messaging bridge" width="100%">
+<img src="docs/assets/hero.svg" alt="BaleMCP V2.2 Ultimate Native — browserless, event-capable messaging bridge" width="100%">
 
-# BaleMCP V2.1 Ultimate Native
+# BaleMCP V2.2 Ultimate Native
 
-[![Version](https://img.shields.io/badge/version-2.1.0-137d69?style=flat-square)](native/package.json)
+[![Version](https://img.shields.io/badge/version-2.2.0-137d69?style=flat-square)](native/package.json)
 [![Status](https://img.shields.io/badge/status-public%20prerelease-d97706?style=flat-square)](#verification)
-[![Tools](https://img.shields.io/badge/MCP-26%20tools-0f766e?style=flat-square)](#tool-reference)
+[![Tools](https://img.shields.io/badge/MCP-49%20tools-0f766e?style=flat-square)](#tool-reference)
 [![Node](https://img.shields.io/badge/Node.js-22%2B-43853d?style=flat-square)](https://nodejs.org/)
 [![Tests](https://img.shields.io/badge/tests-release%20validation%20pending-d97706?style=flat-square)](#verification)
 
 **One authorized Bale group. A native protocol connection. Official MCP Events. No browser.**
 
-[Download release](https://github.com/Iliasoli/BaleMCP/releases/tag/v2.1.0-native-ultimate) · [Install](#quick-start) · [Events](#official-mcp-events) · [Full guide](native/README.md) · [Release history](docs/RELEASES.md)
+[Download release](https://github.com/Iliasoli/BaleMCP/releases/tag/v2.2.0-native-ultimate) · [Install](#quick-start) · [Events](#official-mcp-events) · [Full guide](native/README.md) · [Release history](docs/RELEASES.md)
 
 </div>
 
-> **Development branch · 2.2.0-beta.5** · 49 tools. [Poll-based range deletion, queue controls, message moderation and faster pacing](native/QUEUE-AND-MODERATION.md) are available in this checkout. The release badges and tagged installer below describe 2.1. Live native write validation is pending.
+> **2.2.0 Ultimate Native · 49 tools.** See the [queue and moderation guide](native/QUEUE-AND-MODERATION.md) for current capabilities and installation. Experimental source release; full release validation and live moderation tests pending.
 
 [راهنمای گارد فارسی گروه](native/GUARD.fa.md) · Optional official bot for Persian commands. Reply with `بن` to ban a member or `سکوت ۱۰۰۰` to remove their new messages for 1,000 minutes. `قفل گروه` removes new messages from ordinary members after delivery.
 
 > [!IMPORTANT]
-> V2.1 is an experimental source release, consolidating the live-tested V2.1 beta development line. Webhook delivery, automatic replies, latency diagnostics and member ID retrieval have been observed on Altare. Native mention metadata and client notifications require live validation. Host approvals and local group scope remain enforced.
+> V2.2 consolidates the native V2.1 release and all V2.2 beta changes, including the optional separate Persian Guard worker. Earlier versions demonstrated webhook delivery, automatic replies and member retrieval. New moderation, queue and Guard functionality must be tested in a consenting test group. Existing host approvals and local opt-ins remain required; Guard is not started automatically.
 
 ## What's new in V2
 
@@ -32,7 +32,7 @@
 | Official MCP Events | Discovery, subscribe, unsubscribe, signed HTTPS challenge and event delivery |
 | Private tunnel | Reuse the official Secure MCP Tunnel in HTTP mode without opening an inbound public port |
 | Diagnostics | Callback verification stage, HTTP status, failure category, queue and subscription counters |
-| Native messaging | Existing 26 tools, explicit SWA text sends and quoted replies, scoped reads and experimental polls |
+| Native messaging | 49 tools, explicit SWA text sends and quoted replies, scoped reads and experimental polls |
 
 V2 remains JavaScript on Node.js, using a pinned BaleJS protocol SDK. Native means browserless, not a compiled binary. No Chrome, Playwright, virtual desktop, or VNC is needed. There are no resource-use benchmark claims.
 
@@ -42,7 +42,7 @@ V2 remains JavaScript on Node.js, using a pinned BaleJS protocol SDK. Native mea
 flowchart LR
     C["ChatGPT / eligible Dot"] --> T["Secure MCP Tunnel"]
     T --> H["Loopback HTTP :18082<br/>or stdio"]
-    H --> P["26 tools + group policy"]
+    H --> P["49 tools + group policy"]
     P <--> B["Bale native WebSocket"]
     B --> V["Verify incoming message"]
     V --> Q["Bounded event buffer"]
@@ -227,3 +227,8 @@ See the [native guide](native/README.md#v22-beta-1--approved-write-queue-native-
 ### V2.2 Beta 2 — optional moderation
 
 Adds separate local opt-in for one individually approved member removal at a time; current roster and permissions rechecked. See the [native guide](native/README.md#v22-beta-2--member-removal). 32 tools; live validation pending.
+
+
+## V2.2 Ultimate Native
+
+49 tools; queue pause/resume/cancel and delayed execution, reviewed own-message cleanup, bounded explicitly approved range deletion, message filtering and repeated-text detection, member/role inspection, individual approved removal/edit/pin/unpin, optional 5–30-second pacing for eligible manual writes, and optional separately configured Persian Guard. Automatic reply limits are unchanged. See the [current guide](native/QUEUE-AND-MODERATION.md); historical beta sections describe earlier versions. The personal-account MCP session and official Guard bot are independent. This release does not enable extra capabilities, start Guard or perform any live group writes by itself. Source only; private account state and runtime credentials are excluded.

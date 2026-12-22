@@ -1,10 +1,10 @@
-# BaleMCP Native 2.2.0-beta.5
+# BaleMCP 2.2 Ultimate Native
 
-The native server exposes 49 tools in one locally enrolled group. Beta 5 adds `bale_guard_help` for the [optional Persian guard](GUARD.fa.md). The native approval rules below apply to the MCP server. The separate bot runs only when explicitly configured and started. Live Bale writes still need validation in a consenting test group.
+The native server exposes 49 tools in one locally enrolled group. This release includes `bale_guard_help` for the [optional Persian guard](GUARD.fa.md). The native approval rules below apply to the MCP server. The separate bot runs only when explicitly configured and started. Live Bale writes still need validation in a consenting test group.
 
 ## Enable only the features you need
 
-Use the beta checkout and run commands from `native/`. For a fresh install, follow the [platform setup](README.md#installation) while staying on this checkout. For an existing beta 2 installation, stop the server and tunnel, update the checkout, and run `npm test`. The pinned SDK is unchanged. Existing enrollments keep their send, queue and moderation choices.
+Use the v2.2.0-native-ultimate checkout and run commands from `native/`. For a fresh install, follow the [platform setup](README.md#installation) while staying on this checkout. For an existing beta 2 installation, stop the server and tunnel, update the checkout, and run `npm test`. The pinned SDK is unchanged. Existing enrollments keep their send, queue and moderation choices.
 
 | Local command | Effect |
 | --- | --- |
