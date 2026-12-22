@@ -23,3 +23,20 @@ test("history codec preserves reactions and sender names",{skip:!installed},()=>
  assert.equal(output.history[0].reactions[0].cardinality.value,"1");
  assert.equal(output.users[0].name,"Test");
 });
+
+test("group summary decoder ignores unrelated nested fields",{skip:!installed},()=>{
+ const {encodeMessage,decodeMessage}=require("../.sdk/balejs/dist/core/proto.js");
+ const payload={full_group:{id:100,title:"School",members_count:{value:42},is_member:{value:true},about:{value:"About"},available_reactions:["👍"]}};
+ const decoded=decodeMessage("response.NativeGroupSummary",encodeMessage("response.GetFullGroup",payload));
+ assert.equal(decoded.full_group.id,100);
+ assert.equal(decoded.full_group.members_count.value,42);
+ assert.equal(decoded.full_group.is_member.value,true);
+ assert.equal(decoded.full_group.about.value,"About");
+});
+test("basic group summary wire round trip",{skip:!installed},()=>{
+ const {encodeMessage,decodeMessage}=require("../.sdk/balejs/dist/core/proto.js");
+ const payload={groups:[{id:100,title:"School",members_count:{value:42},is_member:{value:true}}]};
+ const d=decodeMessage("response.NativeBasicGroupSummary",encodeMessage("response.NativeLoadGroups",payload));
+ assert.equal(d.groups[0].id,100);
+ assert.equal(d.groups[0].members_count.value,42);
+});

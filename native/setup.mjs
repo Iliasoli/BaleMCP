@@ -50,6 +50,10 @@ patch("request.proto",s=>s.includes("message NativeLoadGroups {")?s:s+"\nmessage
 patch("response.proto",s=>s.includes("message NativeLoadGroups {")?s:s+"\nmessage NativeLoadGroups { repeated struct.Group groups = 1; }\n");
 patch("request.proto",s=>s.includes("message NativeCreatePoll {")?s:s+"\nmessage NativeCreatePoll { struct.NativePoll poll_message = 1; int64 create_at = 2; struct.ExPeer expeer = 3; }\nmessage NativePollById { int64 poll_id = 1; }\nmessage NativeVote { int64 poll_id = 1; int64 is_retract = 2; int64 vote_at = 3; repeated int64 option_ids = 4; }\n");
 patch("response.proto",s=>s.includes("message NativeCreatePoll {")?s:s+"\nmessage NativeCreatePoll { int64 poll_id = 1; }\nmessage NativeFullPollResult { repeated struct.NativePollOptionResult full_poll_result = 1; }\nmessage NativeVote { struct.NativePollResult poll_result = 1; }\n");
+// Decode only the metadata needed by MCP; skip unrelated nested members,
+// avatar, permissions and pinned-message fields on the wire.
+patch("struct.proto",s=>s.includes("message NativeGroupSummary {")?s:s+"\nmessage NativeGroupSummary { int32 id = 1; string title = 3; BoolValue is_member = 8; Int32Value members_count = 10; StringValue about = 16; repeated string available_reactions = 24; }\nmessage NativeBasicGroupSummary { int32 id = 1; string title = 3; BoolValue is_member = 5; BoolValue can_send_message = 16; Int32Value members_count = 20; repeated string available_reactions = 33; }\n");
+patch("response.proto",s=>s.includes("message NativeGroupSummary {")?s:s+"\nmessage NativeGroupSummary { struct.NativeGroupSummary full_group = 1; }\nmessage NativeBasicGroupSummary { repeated struct.NativeBasicGroupSummary groups = 1; }\n");
 // Correct the pinned SDK's unary gRPC-Web data/trailer frame parsing.
 // Original helper accidentally included trailer-frame bytes in the protobuf.
 {

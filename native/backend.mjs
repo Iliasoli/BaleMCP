@@ -102,9 +102,36 @@ export class Backend{
   return {message:this.present(t.row,names),reactions,viewCount:views,readerIdentities:null,replies:recent.rows.filter(row=>exactQuote(row,t.ref,g.id)).map(row=>this.present(row,names)),replyCoverage:"latest up to 200 messages; partial"};
  }
  async groupInfo(g){
-  const x=await this.rpc("bale.groups.v1.Groups","GetFullGroup","GetFullGroup","GetFullGroup",{peer:{group_id:Number(g.id),access_hash:g.accessHash}});
-  const f=x.full_group;requireThat(f&&String(f.id)===g.id&&f.is_member?.value!==false,"GROUP_METADATA_UNVERIFIED");
-  return {title:typeof f.title==="string"?f.title.slice(0,200):g.title,about:typeof f.about?.value==="string"?f.about.value.slice(0,1000):null,memberCount:Number.isSafeInteger(f.members_count?.value)?f.members_count.value:null,availableReactions:(f.available_reactions??[]).filter(x=>typeof x==="string").slice(0,50),canSend:g.canSend};
+  // The dialog allowlist remains the source of authorization. Never accept
+  // a caller-supplied group id or access hash.
+  requireThat(g.id===this.policy.groupId,"GROUP_NOT_APPROVED");
+  const service="bale.groups.v1.Groups", attempts=[];
+  const base={title:g.title??null,about:null,memberCount:null,availableReactions:g.availableReactions?.length?g.availableReactions:null,canSend:g.canSend??null};
+  const text=(v,max)=>typeof v==="string"?v.slice(0,max):null;
+  const count=v=>Number.isSafeInteger(v)&&v>=0?v:null;
+  const peers=[g.accessHash];
+  // The pinned SDK uses sentinel 1 when no usable hash is available.
+  // Limit any read-only fallback to the same already-authorized group.
+  if(g.accessHash!=="1")peers.push("1");
+  for(const access_hash of peers){
+   let x;
+   try{x=await this.rpc(service,"GetFullGroup","GetFullGroup","NativeGroupSummary",{peer:{group_id:Number(g.id),access_hash}});}
+   catch{attempts.push("GET_FULL_GROUP_RPC_FAILED");continue;}
+   const f=x?.full_group;
+   if(!f){attempts.push("FULL_GROUP_MISSING");continue;}
+   requireThat(String(f.id)===g.id&&f.is_member?.value!==false,"GROUP_METADATA_UNVERIFIED");
+   return {...base,title:text(f.title,200)??base.title,about:text(f.about?.value,1000),memberCount:count(f.members_count?.value),availableReactions:Array.isArray(f.available_reactions)?f.available_reactions.filter(x=>typeof x==="string").slice(0,50):base.availableReactions,source:"full_group",partial:false,diagnostics:attempts};
+  }
+  for(const access_hash of peers){
+   let x;
+   try{x=await this.rpc(service,"LoadGroups","NativeLoadGroups","NativeBasicGroupSummary",{peers:[{group_id:Number(g.id),access_hash}]});}
+   catch{attempts.push("LOAD_GROUPS_RPC_FAILED");continue;}
+   const found=(Array.isArray(x?.groups)?x.groups:[]).find(f=>String(f.id)===g.id);
+   if(!found){attempts.push("BASIC_GROUP_MISSING");continue;}
+   requireThat(found.is_member?.value!==false,"GROUP_METADATA_UNVERIFIED");
+   return {...base,title:text(found.title,200)??base.title,memberCount:count(found.members_count?.value),availableReactions:Array.isArray(found.available_reactions)?found.available_reactions.filter(x=>typeof x==="string").slice(0,50):base.availableReactions,canSend:found.can_send_message?.value??base.canSend,source:"basic_group",partial:true,diagnostics:attempts};
+  }
+  return {...base,source:"approved_dialog",partial:true,diagnostics:attempts};
  }
  async pinned(g,limit){
   const result=await this.rpc(messaging,"LoadPinnedMessages","LoadPinnedMessages","LoadPinnedMessages",{peer:this.peer(g)});
