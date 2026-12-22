@@ -1,0 +1,83 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {existsSync,mkdtempSync,mkdirSync,writeFileSync,rmSync,readFileSync} from "node:fs";
+import {setTimeout as wait} from "node:timers/promises";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {fileURLToPath} from "node:url";
+import {Client} from "@modelcontextprotocol/sdk/client/index.js";
+import {StdioClientTransport} from "@modelcontextprotocol/sdk/client/stdio.js";
+
+const installed=existsSync(new URL("../.sdk/balejs/dist/index.js",import.meta.url));
+test("stdio catalog and approval lifecycle with isolated state and simulated Bale",{skip:!installed,timeout:15000},async t=>{
+ const home=mkdtempSync(join(tmpdir(),"bale-tools-"));
+ const client=new Client({name:"offline",version:"1"});
+ t.after(async()=>{await client.close();rmSync(home,{recursive:true,force:true});});
+ const dir=join(home,".balemcp-native"),state=join(dir,"state.json");
+ mkdirSync(dir,{mode:0o700});
+ const alias="school",owner="10";
+ writeFileSync(state,JSON.stringify({v:1,journal:[],session:{owner,token:"fake.fake.fake"},
+  policy:{owner,alias,groupId:"100",send:true,swa:false,queue:true,moderation:true,messageTools:true,writeSeconds:5}}),{mode:0o600});
+ const preload=join(home,"fixture.mjs");
+ writeFileSync(preload,`
+  import {Backend} from "${new URL("../backend.mjs",import.meta.url).href}";
+  const row={rid:"1",date:1001,sender_uid:10,message:{text_message:{text:"test"}}};
+  Backend.prototype.open=async()=>{throw Error("transport disabled");};
+  Backend.prototype.group=async()=>({id:"100",accessHash:"7"});
+  let changed=false;
+  Backend.prototype.page=async(g,date,n,names)=>{
+   if(names===false&&!changed){
+    row.message.text_message.text="changed";
+    changed=true;
+   }
+   return {rows:[row],names:new Map()};
+  };
+  Backend.prototype.rpc=async(s,m,q,r,p)=>{
+   if(m!=="UpdateMessage")throw Error("unexpected operation");
+   row.message=p.updated_message;
+  };
+ `);
+ await client.connect(new StdioClientTransport({command:process.execPath,
+  args:["--import",preload,fileURLToPath(new URL("../server.mjs",import.meta.url))],
+  env:{HOME:home,USERPROFILE:home}}));
+ const {tools}=await client.listTools();
+ assert.equal(new Set(tools.map(t=>t.name)).size,45);
+ assert.equal(tools.find(t=>t.name==="bale_prepare_bulk_delete").inputSchema.properties.intervalSeconds.minimum,5);
+ async function call(name,args={}){
+  const result=await client.callTool({name:"bale_"+name,arguments:{alias,...args}});
+  return JSON.parse(result.content[0].text);
+ }
+ assert.equal((await call("write_status")).minIntervalSeconds,5);
+ assert.equal((await call("write_status",{alias:"wrong"})).error,"GROUP_NOT_APPROVED");
+ const bulk={messageRefs:["1|1001"],intervalSeconds:5,delaySeconds:120};
+ const draft=await call("prepare_bulk_delete",bulk);
+ assert.equal(draft.target.deletionTargets[0].text,"test");
+ const start={draftId:draft.draftId,approvedBatch:draft.action,confirm:true};
+ assert.equal((await call("start_queue",{...start,approvedBatch:{...draft.action,delaySeconds:0}})).error,"DRAFT_MISMATCH_OR_EXPIRED");
+ const key={queueId:(await call("start_queue",start)).queueId};
+ assert.equal((await call("pause_queue",key)).status,"paused");
+ assert.equal((await call("queue_plan",key)).remainingItems.length,1);
+ assert.equal((await call("resume_queue",{...key,confirm:true})).status,"running");
+ assert.equal((await call("cancel_queue",key)).status,"cancelled");
+ assert.equal((await call("start_queue",start)).error,"DRAFT_MISMATCH_OR_EXPIRED");
+ const immediate=await call("prepare_bulk_delete",{...bulk,delaySeconds:0});
+ await call("start_queue",{draftId:immediate.draftId,approvedBatch:immediate.action,confirm:true});
+ let progress;
+ for(let i=0;i<40;i++){
+  progress=await call("queue_status");
+  if(progress.status==="stopped")break;
+  await wait(50);
+ }
+ assert.equal(progress.reason,"DELETE_TARGET_CHANGED");
+ assert.equal(JSON.parse(readFileSync(state,"utf8")).journal.length,0);
+ const action={kind:"edit",messageRef:"1|1001",text:"replacement"};
+ const edit=await call("prepare_message_change",{action});
+ const request={draftId:edit.draftId,approvedAction:action,confirm:true};
+ assert.equal((await call("execute_message_change",{...request,approvedAction:{...action,text:"tampered"}})).error,"DRAFT_MISMATCH_OR_EXPIRED");
+ const stale=await call("prepare_message_change",{action:{...action,text:"other"}});
+ assert.equal((await call("execute_message_change",request)).status,"edit_verified");
+ assert.equal((await call("execute_message_change",{draftId:stale.draftId,approvedAction:stale.action,confirm:true})).error,"MESSAGE_CHANGED");
+ const discarded=await call("prepare_bulk_delete",bulk);
+ assert.equal((await call("discard_draft",{draftId:discarded.draftId})).discarded,true);
+ assert.equal(JSON.parse(readFileSync(state,"utf8")).journal.length,1);
+});

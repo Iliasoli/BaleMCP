@@ -42,11 +42,11 @@ export class Backend{
  }
  async group(alias){requireThat(alias===this.policy.alias,"GROUP_NOT_APPROVED");return requireGroup(await this.groups(this.policy.groupId),this.policy,alias);}
  peer(g){return {type:2,id:Number(g.id),access_hash:g.accessHash};}
- async page(g,before,limit){
+ async page(g,before,limit,resolveNames=true){
   const r=await this.rpc(messaging,"LoadHistory","LoadHistory","LoadHistory",{peer:this.peer(g),date:before,load_mode:2,limit});
   requireThat(Array.isArray(r.history)||r.history===undefined,"UNEXPECTED_HISTORY");
   const rows=r.history??[];
-  const names=await resolveObservedNames(rows,r,this.rpc.bind(this));
+  const names=resolveNames?await resolveObservedNames(rows,r,this.rpc.bind(this)):new Map();
   return {rows,names};
  }
  async history(g,limit=50,before=Date.now()){
@@ -73,8 +73,8 @@ export class Backend{
   return {rows:selected,names,nextBefore,endReason,partial:true};
  }
  present(row,names){return {messageRef:refOf(row),date:new Date(timestamp(row.date)).toISOString(),senderId:observedIds([row]).values().next().value??null,senderName:names.get(String(row.sender_uid))??null,outgoing:String(row.sender_uid)===this.policy.owner,text:messageText(row),content:contentMetadata(row)};}
- async target(g,messageRef){
-  const r=parseRef(messageRef), batch=await this.page(g,r.date+1,40);
+ async target(g,messageRef,resolveNames=true){
+  const r=parseRef(messageRef), batch=await this.page(g,r.date+1,40,resolveNames);
   const row=batch.rows.find(x=>{try{return refOf(x)===r.rid+"|"+r.date;}catch{return false;}});
   requireThat(row,"MESSAGE_NOT_FOUND_IN_GROUP");
   return {row,names:batch.names,ref:r};
@@ -118,7 +118,19 @@ export class Backend{
    for(const row of r.members??[]){let uid;try{uid=id(row.uid);}catch{invalid=true;continue;}
     if(members.has(uid))continue;
     if(members.size>=limit){truncated=true;break;}
-    members.set(uid,{userId:uid,...(moderation?{isAdmin:typeof row.is_admin?.value==="boolean"?row.is_admin.value:null,canKick:typeof row.permissions?.kick_user==="boolean"?row.permissions.kick_user:null}: {})});
+    const member={userId:uid};
+    if(moderation){
+     // An explicit empty protobuf BoolValue encodes false. A missing
+     // wrapper leaves the role unknown and cannot authorize removal.
+     member.isAdmin=typeof row.is_admin?.value==="boolean"?row.is_admin.value:
+      (row.is_admin&&typeof row.is_admin==="object"&&!Array.isArray(row.is_admin)&&Object.keys(row.is_admin).length===0?false:null);
+     member.canKick=typeof row.permissions?.kick_user==="boolean"?row.permissions.kick_user:null;
+     if(uid===this.policy.owner){
+      if(typeof row.permissions?.delete_message==="boolean")member.canDelete=row.permissions.delete_message;
+      if(typeof row.permissions?.pin_message==="boolean")member.canPin=row.permissions.pin_message;
+     }
+    }
+    members.set(uid,member);
    }
    if(invalid){endReason="invalid_member_record";break;}
    if(truncated){endReason="limit";break;}
@@ -141,7 +153,7 @@ export class Backend{
   requireThat(self&&(self.canKick===true||(self.isAdmin===true&&self.canKick!==false)),"KICK_PERMISSION_UNVERIFIED");
   const target=roster.members.find(m=>m.userId===uid);
   requireThat(target,"MEMBER_NOT_VERIFIED");
-  requireThat(target.isAdmin!==true,"PROTECTED_ADMIN_TARGET");
+  requireThat(target.isAdmin===false,"PROTECTED_ADMIN_TARGET");
   return {userId:uid,displayName:target.displayName??null,isAdmin:target.isAdmin??null};
  }
  async removeMember(g,userId,authorize=()=>{}){
@@ -247,7 +259,7 @@ export class Backend{
    stage="history_verification";
    for(const wait of [0,500,1500]){
     if(wait)await sleep(wait);
-    const batch=await this.page(g,Date.now(),40);
+    const batch=await this.page(g,Date.now(),40,false);
     const row=batch.rows.find(row=>verifiedPollMessage(row,{rid,owner:this.policy.owner,action:a,pollId}));
     if(row)return {status:"poll_sent_verified",pollId,messageRef:refOf(row),visibleInGroup:true,wireModeVerified:true,note:"Poll message and requested wire fields verified in group history; initial result envelope supplied. Client voting and mode semantics still require live confirmation."};
    }
@@ -256,19 +268,25 @@ export class Backend{
  }
  async ownDeleteTarget(g,messageRef){
   requireThat(g.id===this.policy.groupId,"GROUP_NOT_APPROVED");
-  const t=await this.target(g,messageRef);
+  const t=await this.target(g,messageRef,false);
   requireThat(id(t.row.sender_uid)===this.policy.owner,"DELETE_OWN_MESSAGES_ONLY");
   return t;
  }
  async deleteOwn(g,messageRef,authorize=()=>{}){
   const t=await this.ownDeleteTarget(g,messageRef);
   // Persist the attempt only after the exact target and ownership are rechecked.
-  authorize();
+  authorize(t.row);
+  return this.deleteChecked(g,t);
+ }
+ async deleteChecked(g,t){
+  requireThat(g.id===this.policy.groupId,"GROUP_NOT_APPROVED");
+  const messageRef=refOf(t.row);
+  requireThat(messageRef===t.ref.rid+"|"+t.ref.date,"MESSAGE_REFERENCE_MISMATCH");
   let stage="delete_rpc";
   try{
    await this.rpc(messaging,"DeleteMessage","DeleteMessage","DefaultResponse",{peer:this.peer(g),rids:[t.ref.rid],dates:{dates:[t.ref.date]},just_mine:{value:0}});
    stage="history_check";
-   const h=await this.page(g,t.ref.date+1,40);
+   const h=await this.page(g,t.ref.date+1,40,false);
    if(!h.rows.some(row=>refOf(row)===messageRef))return {status:"delete_acknowledged",messageRef,verification:"not_observed_in_bounded_history"};
    return {status:"delivery_unknown",messageRef,diagnostics:{stage,error:"DELETE_STILL_OBSERVED"}};
   }catch(e){return {status:"delivery_unknown",messageRef,diagnostics:{stage,error:e instanceof SafeError?e.code:"UNCLASSIFIED_NATIVE_ERROR"}};}
@@ -285,7 +303,7 @@ export class Backend{
    stage="history_verification";
    for(const wait of [0,500,1500]){
     if(wait)await sleep(wait);
-    const batch=await this.page(g,Date.now(),40);
+    const batch=await this.page(g,Date.now(),40,false);
     const row=verifiedSend(batch.rows,{rid,owner:this.policy.owner,text,reply,groupId:g.id});
     if(row)return {sent:true,status:"sent_verified",messageRef:refOf(row),...(mentions.length?{mentionCount:mentions.length,mentionsVerified:mentionMatches(row,mentions),notificationDeliveryVerified:false}: {})};
    }

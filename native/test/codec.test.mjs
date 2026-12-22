@@ -40,3 +40,14 @@ test("basic group summary wire round trip",{skip:!installed},()=>{
  assert.equal(d.groups[0].id,100);
  assert.equal(d.groups[0].members_count.value,42);
 });
+
+test("native pin, unpin, moderation and edit fields survive the pinned codec",{skip:!installed},()=>{
+ const {encodeMessage,decodeMessage}=require("../.sdk/balejs/dist/core/proto.js");
+ const ref={rid:"9223372036854775806",date:"1750000000000"};
+ for(const [type,payload] of [
+  ["request.PinMessages",{message_id:ref,just_mine:false}],
+  ["request.UnPinMessages",{message_ids:[ref],all:false}],
+  ["struct.Member",{uid:10,is_admin:{value:false},permissions:{pin_message:true,delete_message:true}}],
+  ["request.UpdateMessage",{rid:ref.rid,updated_message:{text_message:{text:"سلام"}}}]
+ ])assert.deepEqual(decodeMessage(type,encodeMessage(type,payload)),payload);
+});

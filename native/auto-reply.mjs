@@ -17,8 +17,20 @@ export function checkAutoBudget(journal,eventHash,now){
  requireThat(autos.length<AUTO_DAY&&autos.filter(x=>x.at>now-3600000).length<AUTO_HOUR,"AUTO_REPLY_BUDGET");
 }
 
-export function checkWriteCooldown(journal,now,automatic){
- requireThat(!journal.some(x=>Number.isSafeInteger(x.at)&&now-x.at<(automatic&&typeof x.autoEventHash==="string"?AUTO_COOLDOWN_MS:MANUAL_COOLDOWN_MS)),"WRITE_RATE_LIMIT");
+// A short interval applies only between two eligible owner writes.
+// Old journal entries and privileged actions keep the full cooldown.
+export function writeDueAt(journal,automatic=false,intervalMs=MANUAL_COOLDOWN_MS){
+ requireThat(Number.isSafeInteger(intervalMs)&&intervalMs>=5000&&intervalMs<=MANUAL_COOLDOWN_MS,"INVALID_WRITE_INTERVAL");
+ return journal.reduce((due,x)=>{
+  if(!Number.isSafeInteger(x.at))return due;
+  const wait=automatic
+   ? (typeof x.autoEventHash==="string"?AUTO_COOLDOWN_MS:MANUAL_COOLDOWN_MS)
+   : (x.paced===true?intervalMs:MANUAL_COOLDOWN_MS);
+  return Math.max(due,x.at+wait);
+ },0);
+}
+export function checkWriteCooldown(journal,now,automatic,intervalMs){
+ requireThat(now>=writeDueAt(journal,automatic,intervalMs),"WRITE_RATE_LIMIT");
 }
 export function checkAutoBackoff(until,now){
  requireThat(!Number.isSafeInteger(until)||until<=now,"AUTO_REPLY_BACKOFF");
