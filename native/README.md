@@ -2,7 +2,7 @@
  
 This is a browserless Node.js 22+ source port for Windows and Linux/Altare. It uses the MIT-licensed [Zellias/balejs](https://github.com/Zellias/balejs) WebSocket and gRPC-web transport pinned to commit `c288e695f4f1fd4229b05a1a582c8b86e7ad8157`. The setup script extends only the protobuf definitions used by the bridge. It does not redistribute the upstream SDK: its code, copyright and license remain in the local git checkout. Protocol field layouts were cross-checked against the independent public Bale protocol references. Bale's private RPC API is unofficial and subject to change; use only with your own account, authorized data, and in compliance with Bale's rules.
 
-**Status:** source implementation; real Bale login, RPC connectivity, sends, replies, reactions and pagination have not been verified against a live account. No executable binaries are provided. Do not treat this as a drop-in replacement for the tested browser adapter. No Chrome, Playwright, Xvfb, VNC or Chrome sandbox changes.
+**Status:** live OTP enrollment, RPC connectivity and 20-message retrieval through ChatGPT have been confirmed on Altare. Native sends, replies, reactions, sender enrichment and additional read tools still need live verification. No executable binaries are provided. Do not treat this as a drop-in replacement for the tested browser adapter. No Chrome, Playwright, Xvfb, VNC or Chrome sandbox changes.
 
 ## Linux / Altare
 
@@ -70,7 +70,7 @@ Stop the runtime before changing configuration. `node server.mjs --relogin` rene
 
 ## Verification
 
-Run `npm test` after setup. Policy tests do not require Bale. Codec tests require the built SDK and exercise actual protobuf serialization. The live integration is experimental, not verified in this environment. If the native API fails, stop and retain the working browser edition on Windows; do not disable browser security as a workaround.
+Run `npm test` after setup. Policy tests do not require Bale. Codec tests require the built SDK and exercise actual protobuf serialization. The live integration remains experimental; the Altare read path has been verified. If the native API fails, stop and retain the working browser edition on Windows; do not disable browser security as a workaround.
 
 No credentials, browser profiles, group data, or tunnel binaries are included in this repository.
 

@@ -142,7 +142,7 @@ async function configure(){
  if(cli==="--disable-send"){state.policy.send=false;state.policy.swa=false;save();say("Sending disabled.");return;}
  if(cli==="--disable-swa"){state.policy.swa=false;save();say("SWA disabled.");return;}
  const g=await backend.group(state.policy.alias);
- if(cli==="--check"){const h=await backend.page(g,Date.now(),5);say("Native connection and enrolled group verified. History returned "+h.rows.length+" entries. No message content printed or message sent.");return;}
+ if(cli==="--check"){const h=await backend.page(g,Date.now(),5);say("Native connection and enrolled group verified. History returned "+h.rows.length+" entries; "+h.rows.filter(r=>h.names.has(String(r.sender_uid))).length+" entries have resolved sender names. No message content printed or message sent.");return;}
  if(cli==="--enable-send"){
   requireThat(await question("Type ENABLE SEND to permit approved group sends, replies and reactions: ")==="ENABLE SEND","CANCELLED");
   state.policy.send=true;

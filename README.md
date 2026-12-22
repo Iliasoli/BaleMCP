@@ -16,7 +16,7 @@
 </div>
 
 > [!IMPORTANT]
-> V1 Native is an **experimental source implementation**. Mocked policy and backend checks have passed, but live native login, messaging, pagination and platform deployments are not yet verified. Keep your working browser edition available until the native connection has been tested. This is an independent project, not an official Bale or OpenAI product.
+> V1 Native remains **experimental**. Live OTP enrollment and 20-message retrieval through ChatGPT on Altare have succeeded. Sender enrichment, new read tools, writes and other platforms still need live verification. Keep your working browser edition available until the native connection has been tested. This is an independent project, not an official Bale or OpenAI product.
 
 ## Why BaleMCP?
 
@@ -283,10 +283,10 @@ See the [security and recovery guide](native/README.md#state-and-recovery) for d
 | :--- | :--- |
 | Policy / backend checks | 18 mocked regression checks passed during development |
 | Protobuf codec tests | Included; require the built SDK |
-| Full dependency installation | Not yet independently verified |
-| Live native Bale authentication | Not yet verified |
+| Full dependency installation | Confirmed on Altare; 23 tests passed before later updates |
+| Live native Bale authentication | Verified on Altare |
 | Live sending, replies and reactions | Not yet verified |
-| Windows and Altare deployment | Not yet verified |
+| Windows and Altare deployment | Altare read path verified; Windows native not yet verified |
 
 Run `npm test` after completing setup. A skipped codec test means the SDK was not built; do not treat it as a pass. Report reproducible failures with sanitized output in [GitHub Issues](https://github.com/Iliasoli/BaleMCP/issues).
 

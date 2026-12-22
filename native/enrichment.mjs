@@ -13,8 +13,16 @@ export async function resolveObservedNames(rows,response,rpc,extra=[]){
  for(let i=0;i<missing.length;i+=40){
   const batch=missing.slice(i,i+40),wanted=new Set(batch);
   try{
-   const result=await rpc("bale.users.v1.Users","LoadUsers","LoadUsers","LoadUsers",{user_peers:batch.map(uid=>({uid:Number(uid),access_hash:hashes.get(uid)??"0"}))});
+   const result=await rpc("bale.users.v1.Users","LoadUsers","LoadUsers","LoadUsers",{user_peers:batch.map(uid=>({uid:Number(uid),access_hash:hashes.get(uid)??"1"}))});
    for(const [k,v] of namesFrom(result.users,wanted))names.set(k,v);
+   // The upstream SDK uses 1 when a peer hash is unavailable. Some server
+   // responses resolve by uid with 0 instead. Try only unresolved observed
+   // senders lacking a real hash; never retry a write or enumerate contacts.
+   const unresolved=batch.filter(uid=>!names.has(uid)&&(!hashes.has(uid)||hashes.get(uid)==="1"));
+   if(unresolved.length){
+    const retry=await rpc("bale.users.v1.Users","LoadUsers","LoadUsers","LoadUsers",{user_peers:unresolved.map(uid=>({uid:Number(uid),access_hash:"0"}))});
+    for(const [k,v] of namesFrom(retry.users,new Set(unresolved)))names.set(k,v);
+   }
   }catch{break;}
  }
  return names;
