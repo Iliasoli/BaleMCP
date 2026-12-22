@@ -1,5 +1,5 @@
 import {requireThat,id,refOf,parseRef,canonicalAction} from "./policy.mjs";
-export const AUTO_TTL=5*60*1000,AUTO_HOUR=6,AUTO_DAY=30;
+export const AUTO_TTL=5*60*1000,AUTO_HOUR=30,AUTO_DAY=100,AUTO_COOLDOWN_MS=10000,MANUAL_COOLDOWN_MS=30000,AUTO_BACKOFF_MS=300000,EVENT_TICK_MS=1000;
 export function authorizeEventReply({policy,event,delivered,row,text,now=Date.now()}){
  requireThat(policy.send===true&&policy.autoReplies===true&&policy.eventMonitor===true&&!!policy.eventCallbackHost,"AUTO_REPLIES_NOT_ENABLED");
  requireThat(event&&delivered===true&&event.name==="bale.message.created"&&event.data?.alias===policy.alias,"EVENT_NOT_DELIVERED");
@@ -15,4 +15,17 @@ export function checkAutoBudget(journal,eventHash,now){
  requireThat(!journal.some(x=>x.autoEventHash===eventHash),"EVENT_ALREADY_ANSWERED");
  const autos=journal.filter(x=>typeof x.autoEventHash==="string"&&x.at>now-86400000);
  requireThat(autos.length<AUTO_DAY&&autos.filter(x=>x.at>now-3600000).length<AUTO_HOUR,"AUTO_REPLY_BUDGET");
+}
+
+export function checkWriteCooldown(journal,now,automatic){
+ requireThat(!journal.some(x=>Number.isSafeInteger(x.at)&&now-x.at<(automatic&&typeof x.autoEventHash==="string"?AUTO_COOLDOWN_MS:MANUAL_COOLDOWN_MS)),"WRITE_RATE_LIMIT");
+}
+export function checkAutoBackoff(until,now){
+ requireThat(!Number.isSafeInteger(until)||until<=now,"AUTO_REPLY_BACKOFF");
+}
+export function nextAutoBackoff(previous,now){
+ return Math.max(Number.isSafeInteger(previous)?previous:0,now+AUTO_BACKOFF_MS);
+}
+export function autoFailureNeedsBackoff(code){
+ return typeof code==="string"&&(/^(?:BALE_RPC_FAILED_|BALE_CONNECTION_FAILED$|BALE_RATE_LIMITED$)/.test(code));
 }
