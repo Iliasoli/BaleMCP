@@ -31,3 +31,16 @@ test("channel events accept anonymous posts and preserve source separation",asyn
 test("channel attachment produces a notification without exposing file bytes or credentials",async()=>{const m=new EventMonitor({...policy,channelOnly:true,eventImages:false},{now:()=>now,hash:s=>s});const post={...row(),sender_uid:0,message:{document_message:{file_id:"71",access_hash:"12345",file_size:100,mime_type:"image/png",ext:{document_ex_photo:{w:1,h:1}}}}};m.ingest(update(post));await m.flush(backend(post));const e=m.recent().events[0];assert.equal(e.data.contentKind,"photo");assert.equal(e.data.sourceKind,"channel");assert.equal(e.data.image,undefined);assert.ok(!JSON.stringify(e).includes("12345"));});
 
 test("opted-in channel image events preserve anonymous posts and scoped image metadata",async()=>{const m=new EventMonitor({...policy,alias:"schoolchannel",channelOnly:true,eventImages:true},{now:()=>now,hash:s=>s});const post={...row(),sender_uid:0,message:{document_message:{file_id:"71",access_hash:"12345",file_size:100,mime_type:"image/png",caption:{text:"Schedule"}}}};m.ingest(update(post));await m.flush(backend(post));const e=m.recent().events[0];assert.equal(e.data.alias,"schoolchannel");assert.equal(e.data.sourceKind,"channel");assert.equal(e.data.text,"Schedule");assert.deepEqual(e.data.image,{mimeType:"image/png",sizeBytes:100});assert.ok(e.imageDigest);assert.ok(!JSON.stringify(e).includes("12345"));});
+
+test("private notifications require exact personal peer and incoming sender, never outgoing or unrelated messages",async()=>{
+ const p={...policy,alias:"friend",groupId:"20",privateOnly:true,eventImages:false};const m=new EventMonitor(p,{now:()=>now,hash:s=>s});
+ for(const x of [update(row(),{type:2,id:20}),update(row(),{type:1,id:21}),update(row("5",10),{type:1,id:20}),update(row("5",21),{type:1,id:20})])m.ingest(x);
+ assert.equal(m.pending.size,0);
+ m.ingest(update(row(),{type:1,id:20}));await m.flush({...backend(),group:async()=>({id:"20"})});const e=m.recent().events[0];
+ assert.equal(e.data.sourceKind,"private");assert.equal(e.data.alias,"friend");assert.equal(e.data.text,"Hello");assert.equal(e.data.senderName,null);assert.equal(e.data.image,undefined);
+ assert.notEqual(e.eventId,new EventMonitor({...policy,groupId:"20"},{hash:s=>s}).eventId(e.data.messageRef));
+});
+test("private history verification rejects a different sender",async()=>{
+ const m=new EventMonitor({...policy,groupId:"20",privateOnly:true},{now:()=>now,hash:s=>s});
+ m.ingest(update(row(),{type:1,id:20}));await m.flush({...backend(row("5",21)),group:async()=>({id:"20"})});assert.equal(m.recent().events.length,0);
+});

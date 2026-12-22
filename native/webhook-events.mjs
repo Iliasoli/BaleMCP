@@ -4,7 +4,7 @@ import {checkServerIdentity} from "node:tls";
 import {lookup} from "node:dns/promises";
 import {isIP} from "node:net";
 import {eventDefinition} from "./events.mjs";
-const DAY=86400000, ROTATE=300000, MAX=3, QUEUE=100;
+const DAY=86400000, ROTATE=300000, MAX=8, QUEUE=100;
 export class EventError extends Error{constructor(code,reason){super("Event request rejected");this.code=code;this.reason=reason;}}
 const invalid=()=>new EventError(-32602,"invalid_params");
 const callbackError=reason=>new EventError(-32015,reason);
@@ -31,7 +31,7 @@ export function keyOf(secret){
  return key;
 }
 // A candidate is diagnostic only; it never grants permission or initiates DNS/network access.
-export const approvedAliases=policy=>[policy.alias,...(policy.channel?[policy.channel.alias]:[])];
+export const approvedAliases=policy=>[policy.alias,...(policy.channel?[policy.channel.alias]:[]),...(policy.privateChats??[]).map(p=>p.alias)];
 export function candidateCallbackHost(p,policy){
  try{
   if(!policy.eventMonitor||!exact(p,["name","arguments","delivery","cursor","ttlMs"])||p.name!==eventDefinition.name||!exact(p.arguments,["alias"])||!approvedAliases(policy).includes(p.arguments.alias)||!exact(p.delivery,["mode","url","secret"])||p.delivery.mode!=="webhook")return null;

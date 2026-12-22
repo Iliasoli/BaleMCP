@@ -1,6 +1,6 @@
 # BaleMCP V2 Native Ultimate — deployment and operations
 
-For **2.3.5 Native**, follow the [queue and moderation guide](QUEUE-AND-MODERATION.md). It supersedes the earlier beta limits below. Checking out an older release tag removes the new tools.
+For **2.4.0 Native**, follow the [queue and moderation guide](QUEUE-AND-MODERATION.md). It supersedes the earlier beta limits below. Checking out an older release tag removes the new tools.
 
 The historical installation examples below originated in V2.0.0; stay on the Native 2.3 checkout for the current tool set. Start read-only and enable only capabilities you need. See the [root README](../README.md) for verified features and limits.
 
@@ -234,3 +234,11 @@ Restart and refresh MCP event discovery. In Dot add a **separate** subscription 
 Keep the enrolled group and channel unchanged. With both services stopped, run `node server.mjs --enable-channel-images` and type `ENABLE CHANNEL IMAGES` after confirming permission to share the channel's images. Revoke with `--disable-channel-images`. The same exclusive 1,000,000-byte JPEG/PNG/WebP limit, exact message recheck and restricted Bale download apply to channel images, including anonymous channel posts. Dot must call `bale_read_event_image` with the exact channel alias and event ID. The webhook carries only metadata and caption. No writes or auto replies to channel events.
 
 After startup, run `node events-smoke.mjs school schoolchannel` (substitute actual aliases). It checks the live local events/list enum and rejects unapproved subscriptions without contacting a callback. The server already advertised both aliases in 2.3.4; if discovery is correct locally but the host sees only the group, refresh host event discovery, rather than deleting the existing group subscription. `bale_event_status` now reports eventAliases, subscriptionsByAlias, channel monitor delivery capability, channel subscription count and webhookActive separately. A configured callback is not proof of a channel subscription or successful delivery. Subscribe separately from Dot and verify delivery with a real new post. Live file download and host image processing remain experimental.
+
+## V2.4 — individually approved private messages
+
+While the server and tunnel are stopped, use `node server.mjs --add-private-chat`. Select an existing explicitly classified personal dialog, enter a unique alias (such as `family`), and confirm `ADD PRIVATE CHAT` only after the other participant agrees to sharing new incoming messages with the configured AI service. Up to five private conversations can be enrolled. Use `--list-private-chats` to list their aliases locally, and `--remove-private-chat` to revoke a selected alias and its subscription. No credentials or access hashes are printed or sent to MCP.
+
+Each enrolled conversation has its own read-only monitor, exact peer and sender verification, and separate `bale.message.created` subscription. Incoming text/captions (up to 2,000 characters) and attachment kinds are available, with `data.sourceKind:"private"`. No private image downloads, historical replay, arbitrary contact lookup, private sends, reactions, moderation, or auto-replies. The existing group and channel subscriptions and image permissions are unchanged. Bot dialogs and unverified peers are excluded. Group and channel capabilities are not granted to private aliases.
+
+After restart run `node events-smoke.mjs school schoolchannel family` using your actual aliases. Refresh host event discovery and create a separate Dot subscription per newly approved alias. The local schema can be correct while the host still has cached metadata; this release does not bypass host validation. All 50 MCP tools remain; `bale_recent_events`, `bale_approved_chats` and `bale_event_status` report the new approved sources. Live personal-dialog discovery and event delivery require verification.

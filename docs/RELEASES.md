@@ -1,3 +1,9 @@
+# V2.4.0 Native — scoped private conversation notifications
+
+Up to five individually opted-in existing personal dialogs. Separate read-only event monitors and subscriptions, exact peer/sender verification, bounded new incoming text/caption notifications, no private writes, images or replay. Original group/channel settings preserved. Host schema refresh and live verification required. Six new tests; final suite not run here.
+
+---
+
 # V2.3.5 Native — channel images and event diagnostics
 
 Independent local channel-image permission; anonymous channel posts supported; exact event and source checks; actual MCP image content under 1 MB. Event schema smoke verifies both aliases; status distinguishes callback capability from an active per-alias subscription. Group subscription identity and writes unchanged. Host discovery refresh may still be necessary; final suite and live delivery not verified.

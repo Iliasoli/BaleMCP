@@ -40,3 +40,14 @@ test("group and channel subscriptions are isolated and access rechecked for the 
  const restored=new WebhookEvents({policy,principal:"owner",subscriptions:saved,now:()=>now});assert.equal(restored.status().subscriptions,1);
  await assert.rejects(manager.subscribe({...params,arguments:{alias:"unknown"}}));
 });
+
+test("private subscriptions use exact approved alias and preserve group subscription identity",async()=>{
+ const calls=[];const scoped={...policy,privateChats:[{alias:"friend",id:"20"}]};
+ const manager=new WebhookEvents({policy:scoped,principal:"owner",now:()=>now,random:()=>"testchallenge",post:async(u,h,b)=>{calls.push({h,b});return {status:200,body:JSON.stringify({challenge:JSON.parse(b).challenge})};}});
+ const group=await manager.subscribe(params),original=await fixture().manager.subscribe(params);assert.equal(group.id,original.id);
+ const priv=await manager.subscribe({...params,arguments:{alias:"friend"}});assert.notEqual(priv.id,group.id);
+ assert.deepEqual(manager.status().subscriptionsByAlias,{school:1,friend:1});
+ manager.enqueue({...evt,eventId:"evt_private",data:{...evt.data,alias:"friend",sourceKind:"private"}});assert.equal(manager.status().queued,1);
+ await manager.tick(async alias=>assert.equal(alias,"friend"));assert.equal(calls.at(-1).h["X-MCP-Subscription-Id"],priv.id);
+ await assert.rejects(manager.subscribe({...params,arguments:{alias:"stranger"}}));
+});

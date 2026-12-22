@@ -2,7 +2,7 @@ import {randomBytes} from "node:crypto";
 import {mentionMatches} from "./mentions.mjs";
 import {pollTarget,pollMetadata,createPayload,aggregateResult,pollMessagePayload,verifiedPollMessage,exactPollId} from "./poll.mjs";
 import {observedIds,resolveObservedNames,contentMetadata,searchRows,activity} from "./enrichment.mjs";
-import {SafeError,requireThat,id,groupCandidates,requireGroup,requireOwner,refOf,parseRef,long,timestamp,messageText,exactQuote,verifiedSend,verifiedReaction} from "./policy.mjs";
+import {SafeError,requireThat,id,groupCandidates,privateCandidates,requireGroup,requireOwner,refOf,parseRef,long,timestamp,messageText,exactQuote,verifiedSend,verifiedReaction} from "./policy.mjs";
 const messaging="bale.messaging.v2.Messaging", abacus="bale.abacus.v1.Abacus";
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function timeout(p,ms){let timer;try{return await Promise.race([p,new Promise((_,rej)=>{timer=setTimeout(()=>rej(new SafeError("CONNECTION_TIMEOUT")),ms);})]);}finally{clearTimeout(timer);}}
@@ -29,7 +29,7 @@ export class Backend{
   const groups=new Map();let before=Date.now();
   for(let page=0;page<12;page++){
    const r=await this.rpc(messaging,"LoadDialogs","LoadDialogs","LoadDialogs",{min_date:before,limit:40,exclude_pinned_dialogs:page>0});
-   for(const g of groupCandidates(r,kind))groups.set(g.id,g);
+   for(const g of (kind==="private"?privateCandidates(r,this.policy.owner):groupCandidates(r,kind)))groups.set(g.id,g);
    if(targetId&&groups.has(targetId))break;
    const ds=Array.isArray(r.dialogs)?r.dialogs:[];
    if(!ds.length)break;
@@ -54,7 +54,15 @@ export class Backend{
   requireThat(found,"CHANNEL_NOT_FOUND_OR_NOT_VERIFIED");
   return this.verifyChannel(found);
  }
- peer(g){return {type:2,id:Number(g.id),access_hash:g.accessHash};}
+ async privateDialogs(){return this.groups(null,false,"private");}
+ async privateDialog(alias){
+  const p=(this.policy.privateChats??[]).find(x=>x.alias===alias);
+  requireThat(p&&p.id!==this.policy.owner,"PRIVATE_CHAT_NOT_APPROVED");
+  const found=(await this.groups(p.id,false,"private")).find(g=>g.id===p.id&&g.peerType===1);
+  requireThat(found,"PRIVATE_DIALOG_UNVERIFIED");
+  return found;
+ }
+ peer(g){return {type:g.peerType===1?1:2,id:Number(g.id),access_hash:g.accessHash};}
  async page(g,before,limit,resolveNames=true){
   const r=await this.rpc(messaging,"LoadHistory","LoadHistory","LoadHistory",{peer:this.peer(g),date:before,load_mode:2,limit});
   requireThat(Array.isArray(r.history)||r.history===undefined,"UNEXPECTED_HISTORY");

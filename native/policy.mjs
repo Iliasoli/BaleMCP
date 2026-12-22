@@ -29,6 +29,28 @@ export function groupCandidates(response,kind="group"){
  }
  return result;
 }
+// Only existing, explicitly classified personal dialogs; never search arbitrary users.
+export const MAX_PRIVATE=5;
+export function privateCandidates(response,owner){
+ const users=new Map((response.users??[]).map(u=>[String(u.id),u]));
+ const hashes=new Map((response.user_peers??[]).map(u=>[String(u.uid),u.access_hash]));
+ const result=[];
+ for(const d of response.dialogs??[]){
+  const p=d.peer;
+  if(Number(p?.type)!==1)continue;
+  try{
+   const uid=id(p.id),u=users.get(uid);
+   if(uid===owner||u?.is_bot?.value===true||u?.is_deleted?.value===true)continue;
+   const types=[d.ex_info?.ex_peer_type,u?.ex_info?.ex_peer_type].filter(v=>v!==undefined&&v!==null);
+   if(!types.length||!types.every(v=>v===1||v==="1"||v==="EX_PEER_TYPE_PRIVATE"))continue;
+   const possible=[hashes.get(uid),u?.access_hash,p.access_hash].filter(v=>v!==undefined&&v!==null).map(long).filter(v=>v!=="0");
+   const real=[...new Set(possible.filter(v=>v!=="1"))];
+   if(real.length!==1)continue;
+   result.push({id:uid,accessHash:real[0],peerType:1,title:typeof u?.name==="string"&&u.name.trim()?u.name.slice(0,200):"Account "+uid});
+  }catch{}
+ }
+ return result;
+}
 export function requireGroup(groups,policy,alias){
  requireThat(alias===policy.alias,"GROUP_NOT_APPROVED");
  const group=groups.find(g=>g.id===policy.groupId);
