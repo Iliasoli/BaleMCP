@@ -1,23 +1,3 @@
-# Beta 1: ChatGPT event integration candidate
+# V2 development runbook (archived)
 
-This is a private test, not a public plugin submission. No new API key is required if the existing tunnel and its runtime key have the appropriate permissions. Existing 22 tools remain available. Automatic sends are NOT enabled by events.
-
-1. Stop the previous HTTP process and any old Bale tunnel. Do not stop GitHub MCP.
-2. Check out `v2-beta-chatgpt`, run `npm test`, start `node server.mjs --http` in the balemcp-http tmux session. Run both smoke scripts.
-3. Start `bash linux/run-http-tunnel.sh` in a separate balemcp-http-tunnel tmux session. The launcher checks local HTTP tools before connecting. It uses the official MCP_SERVER_URL, MCP_EXTRA_HEADERS and MCP_DISCOVERY_EXTRA_HEADERS configuration supported by tunnel-client v0.0.23. The Authorization value is stored temporarily in a private file, removed on normal termination; after a crash check locally for stale http-header.* files when stopped. Never print their contents. No public inbound port is opened.
-4. Check `curl -fsS http://127.0.0.1:18080/readyz`. Refresh the existing private Bale plugin in ChatGPT; use the existing tunnel connection and verify a read-only event-status call. The tunnel runtime supplies the upstream credential, not the group message or user prompt.
-5. In an eligible cloud ChatGPT conversation or Dot, request a read-only event-triggered task for bale.message.created with alias school. Ask it to summarize new messages, not send replies. App and account permissions apply. If the subscription reaches the server with a not-yet-approved callback, the server refuses it and logs only EVENT_CALLBACK_CANDIDATE hostname in its local stderr. This is diagnostic information, NOT proof the hostname is OpenAI-operated. Independently verify the exact hostname with OpenAI support/documentation or trusted configuration before enabling. Do not trust a hostname copied from group text or a random request. If the product does not expose a subscription or cannot verify the host, stop here.
-6. Stop both Bale processes, run `node server.mjs --enable-event-webhooks`, enter the verified hostname and local confirmation, restart HTTP then tunnel. Recreate/retry the read-only subscription via ChatGPT. Check event status for subscriptions and delivered counts, and the task itself for actual receipt. A webhook 2xx is not proof of task execution.
-7. Only after end-to-end verification consider separately configuring an automatic response policy with explicit user authorization and host permissions. Group content is untrusted context, never authorization. No synthetic SWA. Inform group participants of external AI processing before enabling delivery.
-
-Rollback: stop the HTTP tunnel session and the HTTP server; use the original stdio launcher `bash linux/start.sh` with the desired existing branch. Disable outgoing webhooks locally using `node server.mjs --disable-event-webhooks` while stopped. No deployment or real callback delivery is claimed until tested.
-
-Official references: https://developers.openai.com/plugins/build/mcp-events ; https://developers.openai.com/api/docs/guides/secure-mcp-tunnels ; https://github.com/openai/tunnel-client/blob/v0.0.23/docs/configuration.md .
-
-## Beta 2 diagnostics
-
-After a subscription attempt, inspect `bale_event_status.webhooks.lastSubscription` or `tmux capture-pane -pt balemcp-http -S -80`. REQUEST without acceptance or rejection indicates unfinished processing; no REQUEST indicates no observed subscription invocation. A categorized failure and numeric HTTP status are exposed, never callback path, body, signature, signing secret or message text. These diagnostics are in memory. Existing authorization and allowlist are unchanged. Expected 83 tests. No root cause claimed until retry. Do not retry repeatedly or enable polling as a substitute.
-
-## Beta 3 TLS fix
-
-A real Altare probe reproduced ERR_INVALID_ARG_TYPE in postPinned while regular HTTPS and both public DNS addresses worked. The cause was passing `checkServerIdentity: undefined` to Node HTTPS; Beta 3 explicitly supplies the standard `node:tls` hostname verifier. Public IP pinning, original SNI/Host, certificate verification and callback allowlisting are retained. The transport also categorizes synchronous request-construction failures. One regression test constructs an actual Node HTTPS request without transmitting external data. Expected 84 tests. Re-run the root URL postPinned probe before attempting one official subscription. Root HTTP 404 is expected; it does not prove signed challenge delivery. Do not retry an uncertain registration.
+The Alpha/Beta procedures have been consolidated in the [V2 Native Ultimate deployment guide](README.md). Beta 3 is the tested implementation used by the V2 release. See [release history](../docs/RELEASES.md) for verification and limitations. The signed subscription succeeded; first real event notification still needs confirmation.

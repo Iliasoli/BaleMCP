@@ -9,3 +9,13 @@ state.lock
 *.key
 *.pem
 runtime/
+
+# Local native state and tunnel authentication (never commit)
+.balemcp-native/
+http-token
+http-header.*
+runtime-key
+tunnel-id
+runtime-path
+tunnel.json
+*.tmp

@@ -1,4 +1,29 @@
-# Release notes
+# V2.0.0 Native Ultimate (public prerelease)
+
+V2 consolidates the Native V1.1.6 improvements and all six development stages (Alpha 1–3, Beta 1–3). Based on the tested Beta 3 code; only version metadata, descriptive text, ignore rules and documentation/artwork are refreshed.
+
+## Highlights
+- 22 scoped MCP tools, no browser automation.
+- Verified native incoming message listener and bounded event buffer.
+- Authenticated loopback Streamable HTTP plus existing stdio.
+- Official MCP Events discovery, subscription lifecycle and signed HTTPS callback verification.
+- Private HTTP tunnel integration, persistent expiring subscriptions, bounded retry and safe diagnostics.
+- Fixed Node TLS options in DNS-pinned HTTPS requests; certificate hostname verification remains enabled.
+- Standalone SWA anywhere in a current human request, with existing separate opt-ins and host approval controls.
+- Completely rewritten README and deployment guide.
+
+## Verified on December 22, 2026
+Beta 3 on Altare: 84/84 tests passed; HTTP tool smoke test passed; native event capture previously observed; official OpenAI subscription accepted with callback HTTP 200 and one active subscription.
+
+## Limits
+First actual webhook delivery and ChatGPT task execution are pending confirmation. Automatic AI replies are not implemented. No durable replay or guaranteed event delivery; HTTP integration only tested on Linux/Altare. Experimental poll rendering/voting/modes and Windows V2 not fully verified. Keep secrets local. See README and deployment guide for scope, risk and recovery.
+
+## Install / upgrade
+Use the tagged source; stop existing services, run npm test, follow the deployment guide. Existing Beta 3 state and token can be reused. No extra credentials or binaries are included. No live deployment is changed by publishing this release.
+
+---
+
+# Earlier release history
 
 ## V1 Native — 1.0.0 (experimental)
 
