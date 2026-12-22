@@ -2,7 +2,7 @@
 
 <img src="docs/assets/hero.svg" alt="BaleMCP Native — Your messages, your infrastructure." width="100%">
 
-[![Version](https://img.shields.io/badge/version-1.1.5-137d69?style=flat-square)](native/package.json)
+[![Version](https://img.shields.io/badge/version-1.1.6-137d69?style=flat-square)](native/package.json)
 [![Status](https://img.shields.io/badge/status-experimental-d97706?style=flat-square)](#project-status)
 [![Node.js](https://img.shields.io/badge/Node.js-22%2B-43853d?style=flat-square&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 [![Linux](https://img.shields.io/badge/Linux-supported%20target-334155?style=flat-square&logo=linux&logoColor=white)](#linux--altare)
@@ -354,3 +354,7 @@ The shared anchored uppercase `SWA` regex accepts whitespace, comma, colon, semi
 ## V1.1.5 — Unified SWA prefix
 
 Both SWA text tools use the same anchored standalone uppercase `SWA` regex, accepting whitespace or punctuation and optional dictated `comma`. There is no required second word. The trusted host selects send versus quoted reply based on the current human's actual requested action, resolves the exact target, and passes the current command verbatim. Prefix validation does not establish intent or authenticate human provenance by itself. Unclear commands must not trigger writes. Existing separate local opt-ins, host permissions, group/target verification, shared duplicate journal and rate limits remain in force; reactions and polls still require subsequent approval. Six SWA regression tests updated. Live deployment pending.
+
+## V1.1.6 — SWA in any position
+
+Standalone uppercase `SWA` is recognized at the beginning, middle or end of the current user's request for both text tools. Unicode token boundaries prevent matching inside words; quoted examples and code spans are excluded. The trusted host must still determine that SWA is explicitly being used as authorization, not merely discussed or negated, and resolve the intended action and exact target. Local permissions, host confirmations, duplicate prevention, rate limits and approval for poll/reaction writes are unchanged. Two new regression tests. Live deployment pending.

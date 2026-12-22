@@ -10,7 +10,7 @@ test("wrong alias blocked",()=>assert.throws(()=>requireGroup(groupCandidates(re
 test("wrong account blocked",()=>assert.throws(()=>requireOwner({owner:"10"},{owner:"11"})));
 test("large rid exact",()=>assert.equal(parseRef("9223372036854775807|1730000000000").rid,"9223372036854775807"));
 test("out of range rejected",()=>assert.throws(()=>long("9223372036854775808")));
-test("SWA command exact",()=>{assert.equal(swaCommand("SWA: hello"),true);assert.equal(swaCommand("quote SWA: hello"),false);assert.equal(swaCommand("SWA:"),false);});
+test("SWA command exact",()=>{assert.equal(swaCommand("SWA: hello"),true);assert.equal(swaCommand("send hello, SWA"),true);assert.equal(swaCommand("SWA:"),false);});
 const row={rid:"9",date:1730000000100,sender_uid:10,message:{text_message:{text:"test"}},quoted_message:{quoted_peer:{type:2,id:100},message_id:{value:"5"},message_date:1730000000000},reactions:[{code:"👍",users:[10]}]};
 test("quote must match group, rid and date",()=>{const r=parseRef("5|1730000000000");assert.equal(exactQuote(row,r,"100"),true);assert.equal(exactQuote(row,r,"101"),false);assert.equal(exactQuote(row,{...r,date:r.date+1},"100"),false);});
 test("delivery verified by exact outgoing rid and text",()=>{assert.ok(verifiedSend([row],{rid:"9",owner:"10",text:"test"}));assert.equal(verifiedSend([row],{rid:"9",owner:"11",text:"test"}),undefined);});

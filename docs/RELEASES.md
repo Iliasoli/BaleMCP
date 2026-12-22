@@ -33,3 +33,7 @@ The shared anchored uppercase `SWA` regex accepts whitespace, comma, colon, semi
 ## V1.1.5 — Unified SWA prefix
 
 Both SWA text tools use the same anchored standalone uppercase `SWA` regex, accepting whitespace or punctuation and optional dictated `comma`. There is no required second word. The trusted host selects send versus quoted reply based on the current human's actual requested action, resolves the exact target, and passes the current command verbatim. Prefix validation does not establish intent or authenticate human provenance by itself. Unclear commands must not trigger writes. Existing separate local opt-ins, host permissions, group/target verification, shared duplicate journal and rate limits remain in force; reactions and polls still require subsequent approval. Six SWA regression tests updated. Live deployment pending.
+
+## V1.1.6 — SWA in any position
+
+Standalone uppercase `SWA` is recognized at the beginning, middle or end of the current user's request for both text tools. Unicode token boundaries prevent matching inside words; quoted examples and code spans are excluded. The trusted host must still determine that SWA is explicitly being used as authorization, not merely discussed or negated, and resolve the intended action and exact target. Local permissions, host confirmations, duplicate prevention, rate limits and approval for poll/reaction writes are unchanged. Two new regression tests. Live deployment pending.

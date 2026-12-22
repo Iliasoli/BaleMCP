@@ -35,13 +35,18 @@ export function requireGroup(groups,policy,alias){
 }
 export function requireOwner(session,policy){requireThat(id(session.owner)===id(policy.owner),"ACCOUNT_MISMATCH");}
 export function textValue(s){requireThat(typeof s==="string"&&s.trim().length>0&&s.length<=1000&&!s.includes("\u0000"),"INVALID_TEXT");return s;}
-// Shared SWA authorization prefix. The trusted host determines the requested
-// action from the current user's intent, not from a required second keyword.
-const swaPrefix=/^SWA(?=[\s,:;،؛：\-–—])[\s,:;،؛：\-–—]+/u;
+// Standalone uppercase SWA at any position in the current user's request.
+// Token recognition is not proof of intent or human provenance.
+const swaToken=/(?<![\p{L}\p{N}\p{M}_])SWA(?![\p{L}\p{N}\p{M}_])/gu;
 export function swaCommand(s){
- if(typeof s!=="string"||s.length>4000||!swaPrefix.test(s))return false;
- const body=s.replace(swaPrefix,"").replace(/^comma(?:$|[\s,:;،؛：\-–—]+)/i,"").trim();
- return body.length>0;
+ if(typeof s!=="string"||s.length>4000)return false;
+ // Quoted examples and code are not authorization tokens.
+ const unquoted=s.replace(/"[^"]*"|“[^”]*”|«[^»]*»|\x60[^\x60]*\x60/g," ");
+ const matches=[...unquoted.matchAll(swaToken)];
+ if(!matches.length)return false;
+ const body=unquoted.replace(swaToken," ").replace(/\bcomma\b/gi," ");
+ // Require some command content, not just SWA and delimiters.
+ return /[\p{L}\p{N}]/u.test(body);
 }
 export function swaReplyCommand(s){return swaCommand(s);}
 export function authorizeSwaReply(policy,command,action){
