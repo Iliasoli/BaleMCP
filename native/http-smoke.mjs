@@ -11,8 +11,8 @@ const client=new Client({name:"balemcp-http-smoke",version:"1.0.0"});
 try{
  await client.connect(new StreamableHTTPClientTransport(url,{requestInit:{headers:{Authorization:"Bearer "+token}}}));
  const names=(await client.listTools()).tools.map(t=>t.name);
- if(names.length!==22||!names.includes("bale_event_status")||!names.includes("bale_recent_events"))throw Error("Unexpected tool catalog");
- console.log("PASS: missing token denied; 22 tools listed");
+ if(names.length!==23||!names.includes("bale_event_status")||!names.includes("bale_recent_events")||!names.includes("bale_reply_event"))throw Error("Unexpected tool catalog");
+ console.log("PASS: missing token denied; 23 tools listed");
  const status=await client.callTool({name:"bale_event_status",arguments:{}});
  console.log(status.content[0].text);
 }finally{await client.close();}

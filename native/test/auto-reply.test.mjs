@@ -1,0 +1,12 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {authorizeEventReply,checkAutoBudget,AUTO_HOUR,AUTO_DAY} from "../auto-reply.mjs";
+const now=1797924000000;
+const policy={send:true,autoReplies:true,eventMonitor:true,eventCallbackHost:"receiver.example.com",alias:"school",owner:"10"};
+const event={name:"bale.message.created",data:{alias:"school",messageRef:"5|"+now,text:"Hello"}};
+const row={rid:"5",date:now,sender_uid:20,message:{text_message:{text:"Hello"}}};
+const input={policy,event,delivered:true,row,text:"Hi",now};
+test("local standing policy authorizes only an AI-labeled exact event reply",()=>{const x=authorizeEventReply(input);assert.equal(x.kind,"reply");assert.equal(x.messageRef,event.data.messageRef);assert.equal(x.text,"🤖 پاسخ خودکار: Hi");});
+test("all local opt-ins and verified delivery required",()=>{for(const k of ["send","autoReplies","eventMonitor","eventCallbackHost"])assert.throws(()=>authorizeEventReply({...input,policy:{...policy,[k]:false}}));assert.throws(()=>authorizeEventReply({...input,delivered:false}));assert.throws(()=>authorizeEventReply({...input,event:{...event,data:{...event.data,alias:"other"}}}));});
+test("reject own, changed, stale or mismatched messages and invalid text",()=>{for(const changed of [{row:{...row,sender_uid:10}},{row:{...row,rid:"6"}},{row:{...row,message:{text_message:{text:"changed"}}}},{now:now+300001},{now:now-1},{text:""},{text:"x".repeat(601)},{text:"\u0000"}])assert.throws(()=>authorizeEventReply({...input,...changed}));});
+test("persistent duplicate and hourly/daily budgets fail closed",()=>{assert.throws(()=>checkAutoBudget([{at:now,autoEventHash:"x"}],"x",now));assert.throws(()=>checkAutoBudget(Array.from({length:AUTO_HOUR},(_,i)=>({at:now-i,autoEventHash:String(i)})),"new",now));assert.throws(()=>checkAutoBudget(Array.from({length:AUTO_DAY},(_,i)=>({at:now-7200000-i,autoEventHash:String(i)})),"new",now));assert.doesNotThrow(()=>checkAutoBudget([{at:now-90000000,autoEventHash:"old"}],"new",now));});

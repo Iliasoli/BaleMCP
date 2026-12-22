@@ -74,11 +74,11 @@ const safeEqual=(a,b)=>typeof a==="string"&&typeof b==="string"&&Buffer.byteLeng
 export class WebhookEvents{
  constructor({policy,principal,subscriptions=[],persist=()=>{},now=Date.now,post=postPinned,random=()=>randomBytes(24).toString("hex")}){
   this.policy=policy;this.principal=principal;this.persist=persist;this.now=now;this.post=post;this.random=random;this.queue=[];this.delivered=0;this.failed=0;this.dropped=0;this.lastError=null;this.subscriptionAttempts=0;this.lastSubscription=null;
-  this.subs=new Map();
+  this.subs=new Map();this.deliveredKeys=new Map();
   for(const x of subscriptions.slice(0,MAX)){try{if(x.principal!==principal||x.alias!==policy.alias||x.expires<=now()||!policy.eventCallbackHost)continue;callbackUrl(x.url,policy.eventCallbackHost);keyOf(x.secret);if(x.previousSecret)keyOf(x.previousSecret);if(!/^sub_[a-f0-9]{64}$/.test(x.id)||!Number.isFinite(x.expires)||!Number.isFinite(x.verifiedAt)||!Number.isFinite(x.createdAt))continue;this.subs.set(x.id,x);}catch{}}
  }
  save(){this.persist([...this.subs.values()]);}
- prune(){const now=this.now();let changed=false;for(const [k,v] of this.subs){if(v.expires<=now){this.subs.delete(k);changed=true;}else if(v.previousSecret&&v.previousUntil<=now){delete v.previousSecret;delete v.previousUntil;changed=true;}}if(changed)this.save();this.queue=this.queue.filter(q=>this.subs.has(q.id)&&q.deadline>now);}
+ prune(){const now=this.now();let changed=false;for(const [k,v] of this.subs){if(v.expires<=now){this.subs.delete(k);changed=true;}else if(v.previousSecret&&v.previousUntil<=now){delete v.previousSecret;delete v.previousUntil;changed=true;}}if(changed)this.save();this.queue=this.queue.filter(q=>this.subs.has(q.id)&&q.deadline>now);for(const [k,v] of this.deliveredKeys)if(!this.subs.has(v.id)||v.at<now-300000)this.deliveredKeys.delete(k);}
  list(){return {events:this.policy.eventMonitor?[{...eventDefinition,inputSchema:{...eventDefinition.inputSchema,properties:{alias:{type:"string",enum:[this.policy.alias]}}}}]:[]};}
  identity(p,subscribe){
   if(!exact(p,subscribe?["name","arguments","delivery","cursor","ttlMs"]:["name","arguments","delivery"])||p.name!==eventDefinition.name||!exact(p.arguments,["alias"])||p.arguments.alias!==this.policy.alias||!exact(p.delivery,subscribe?["mode","url","secret"]:["mode","url"])||p.delivery.mode!=="webhook")throw invalid();
@@ -133,11 +133,12 @@ export class WebhookEvents{
   if(sub.expires<=this.now()){this.queue.splice(index,1);return;}
   const body=JSON.stringify(q.event);let status=0;
   try{const response=await this.post(sub.url,signedHeaders(sub,q.event.eventId,body,this.now()),body,this.policy.eventCallbackHost);status=response.status;}catch(e){this.lastError=e instanceof EventError?e.reason:"network_error";}
-  if(status>=200&&status<300){this.queue.splice(index,1);this.delivered++;this.lastError=null;return;}
+  if(status>=200&&status<300){this.queue.splice(index,1);this.delivered++;this.lastError=null;this.deliveredKeys.set(sub.id+":"+q.event.eventId,{id:sub.id,eventId:q.event.eventId,at:this.now()});while(this.deliveredKeys.size>1000)this.deliveredKeys.delete(this.deliveredKeys.keys().next().value);return;}
   if(status===410){this.subs.delete(sub.id);this.queue=this.queue.filter(x=>x.id!==sub.id);this.save();this.failed++;this.lastError="callback_gone";return;}
   q.attempt++;if((status===0||status===429||status>=500)&&q.attempt<3){q.next=this.now()+2000*2**q.attempt;return;}
   this.queue.splice(index,1);this.failed++;this.lastError=status?"http_"+status:this.lastError;
  }
  status(){this.prune();return {subscriptions:this.subs.size,queued:this.queue.length,delivered:this.delivered,failed:this.failed,dropped:this.dropped,lastError:this.lastError,callbackHostConfigured:!!this.policy.eventCallbackHost,subscriptionAttempts:this.subscriptionAttempts,lastSubscription:this.lastSubscription};}
- clearQueue(){this.queue=[];}
+ hasDelivered(eventId){this.prune();return [...this.deliveredKeys.values()].some(v=>v.eventId===eventId);}
+ clearQueue(){this.queue=[];this.deliveredKeys.clear();}
 }
