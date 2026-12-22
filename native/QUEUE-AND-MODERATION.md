@@ -1,6 +1,6 @@
-# BaleMCP Native 2.2.0-beta.4
+# BaleMCP Native 2.2.0-beta.5
 
-The native server exposes 48 tools in one locally enrolled group. This beta adds three range deletion tools to beta 3. Live Bale writes still need validation in a consenting test group.
+The native server exposes 49 tools in one locally enrolled group. Beta 5 adds `bale_guard_help` for the [optional Persian guard](GUARD.fa.md). The native approval rules below apply to the MCP server. The separate bot runs only when explicitly configured and started. Live Bale writes still need validation in a consenting test group.
 
 ## Enable only the features you need
 

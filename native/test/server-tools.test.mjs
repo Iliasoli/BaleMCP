@@ -41,12 +41,14 @@ test("stdio catalog and approval lifecycle with isolated state and simulated Bal
   args:["--import",preload,fileURLToPath(new URL("../server.mjs",import.meta.url))],
   env:{HOME:home,USERPROFILE:home}}));
  const {tools}=await client.listTools();
- assert.equal(new Set(tools.map(t=>t.name)).size,48);
+ assert.equal(new Set(tools.map(t=>t.name)).size,49);
  assert.equal(tools.find(t=>t.name==="bale_prepare_bulk_delete").inputSchema.properties.intervalSeconds.minimum,5);
  async function call(name,args={}){
   const result=await client.callTool({name:"bale_"+name,arguments:{alias,...args}});
   return JSON.parse(result.content[0].text);
  }
+ const guide=await client.callTool({name:"bale_guard_help",arguments:{}});
+ assert.match(JSON.parse(guide.content[0].text).help,/قفل گروه/);
  assert.equal((await call("write_status")).minIntervalSeconds,5);
  assert.equal((await call("write_status",{alias:"wrong"})).error,"GROUP_NOT_APPROVED");
  const bulk={messageRefs:["1|1001"],intervalSeconds:5,delaySeconds:120};
