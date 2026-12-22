@@ -1,0 +1,119 @@
+import {randomBytes} from "node:crypto";
+import {SafeError,requireThat,groupCandidates,requireGroup,requireOwner,refOf,parseRef,long,timestamp,messageText,exactQuote,verifiedSend,verifiedReaction} from "./policy.mjs";
+const messaging="bale.messaging.v2.Messaging", abacus="bale.abacus.v1.Abacus";
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function timeout(p,ms){let timer;try{return await Promise.race([p,new Promise((_,rej)=>{timer=setTimeout(()=>rej(new SafeError("CONNECTION_TIMEOUT")),ms);})]);}finally{clearTimeout(timer);}}
+export class Backend{
+ constructor(session,policy,WebSocketConnection){this.session=session;this.policy=policy;this.WS=WebSocketConnection;this.ws=null;this.ready=false;}
+ async open(){
+  requireOwner(this.session,this.policy);
+  if(this.ready&&this.ws)return;
+  await this.close();
+  const ws=new this.WS(this.session.token,{timeoutSeconds:15});
+  this.ws=ws;
+  ws.on("error",()=>{this.ready=false;});
+  ws.on("close",()=>{this.ready=false;});
+  try{await timeout(ws.start(),20000);this.ready=true;}catch(e){await this.close();throw new SafeError("BALE_CONNECTION_FAILED");}
+ }
+ async close(){const ws=this.ws;this.ws=null;this.ready=false;if(ws)await timeout(ws.stop(),1500).catch(()=>{});}
+ async rpc(service,method,request,response,payload){
+  await this.open();
+  try{return await this.ws.request(service,method,"request."+request,payload,"response."+response);}
+  catch(e){await this.close();throw new SafeError("BALE_RPC_FAILED");}
+ }
+ async groups(){
+  const groups=new Map();let before=Date.now();
+  for(let page=0;page<12;page++){
+   const r=await this.rpc(messaging,"LoadDialogs","LoadDialogs","LoadDialogs",{min_date:before,limit:40,exclude_pinned_dialogs:page>0});
+   for(const g of groupCandidates(r))groups.set(g.id,g);
+   const ds=Array.isArray(r.dialogs)?r.dialogs:[];
+   if(!ds.length)break;
+   const dates=ds.map(d=>Number(d.sort_date)).filter(n=>Number.isSafeInteger(n)&&n>0);
+   if(!dates.length)break;const next=Math.min(...dates);if(next>=before)break;before=next;
+  }
+  return [...groups.values()];
+ }
+ async group(alias){requireThat(alias===this.policy.alias,"GROUP_NOT_APPROVED");return requireGroup(await this.groups(),this.policy,alias);}
+ peer(g){return {type:2,id:Number(g.id),access_hash:g.accessHash};}
+ async page(g,before,limit){
+  const r=await this.rpc(messaging,"LoadHistory","LoadHistory","LoadHistory",{peer:this.peer(g),date:before,load_mode:2,limit});
+  requireThat(Array.isArray(r.history)||r.history===undefined,"UNEXPECTED_HISTORY");
+  const names=new Map((r.users??[]).filter(u=>u.id&&typeof u.name==="string").map(u=>[String(u.id),u.name.slice(0,200)]));
+  return {rows:r.history??[],names};
+ }
+ async history(g,limit=50,before=Date.now()){
+  requireThat(Number.isInteger(limit)&&limit>=1&&limit<=200,"INVALID_LIMIT");
+  let cursor=timestamp(before),nextBefore=null;const rows=new Map(),names=new Map();
+  let endReason="limit";
+  for(let p=0;p<16&&rows.size<limit;p++){
+   const batch=await this.page(g,cursor,40);
+   for(const [k,v] of batch.names)names.set(k,v);
+   if(!batch.rows.length){endReason="empty_page";break;}
+   let added=0;const dates=[];
+   for(const row of batch.rows){
+    try{const ref=refOf(row),date=timestamp(row.date);dates.push(date);
+     if(date<=cursor&&!rows.has(ref)){rows.set(ref,row);added++;}
+    }catch{}
+   }
+   if(!dates.length){endReason="invalid_page";break;}
+   const next=Math.min(...dates);nextBefore=next;
+   if(!added||next>=cursor){endReason="pagination_stalled";break;}
+   cursor=next;if(p===15&&rows.size<limit)endReason="page_budget";
+  }
+  const selected=[...rows.values()].sort((a,b)=>Number(b.date)-Number(a.date)).slice(0,limit);
+  if(selected.length===limit)nextBefore=Number(selected.at(-1).date);
+  return {rows:selected,names,nextBefore,endReason,partial:true};
+ }
+ present(row,names){return {messageRef:refOf(row),date:new Date(timestamp(row.date)).toISOString(),senderName:names.get(String(row.sender_uid))??null,outgoing:String(row.sender_uid)===this.policy.owner,text:messageText(row)};}
+ async target(g,messageRef){
+  const r=parseRef(messageRef), batch=await this.page(g,r.date+1,40);
+  const row=batch.rows.find(x=>{try{return refOf(x)===r.rid+"|"+r.date;}catch{return false;}});
+  requireThat(row,"MESSAGE_NOT_FOUND_IN_GROUP");
+  return {row,names:batch.names,ref:r};
+ }
+ async details(g,messageRef){
+  const recent=await this.history(g,200);
+  let t;
+  if(messageRef==="latest_outgoing"){
+   const row=recent.rows.find(r=>String(r.sender_uid)===this.policy.owner);
+   requireThat(row,"MESSAGE_NOT_FOUND_IN_GROUP");
+   t={row,names:recent.names,ref:parseRef(refOf(row))};
+  }else t=await this.target(g,messageRef);
+  const names=new Map([...recent.names,...t.names]);
+  const reactions=Array.isArray(t.row.reactions)?t.row.reactions.map(r=>({
+   code:r.code??null,count:r.cardinality?.value===undefined?null:String(r.cardinality.value),
+   knownReactors:(r.users??[]).map(uid=>({name:names.get(String(uid))??null,isSelf:String(uid)===this.policy.owner})),complete:false
+  })):null;
+  let views=null;
+  try{
+   const x=await this.rpc(abacus,"GetMessagesViews","GetMessageViews","GetMessageViews",{peer:this.peer(g),mids:[{rid:t.ref.rid,date:t.ref.date}],increment:false});
+   const v=x.containers?.find(c=>String(c.mid?.rid)===t.ref.rid&&Number(c.mid?.date)===t.ref.date)?.views?.value;
+   if(v!==undefined&&/^\d+$/.test(String(v)))views=String(v);
+  }catch{}
+  return {message:this.present(t.row,names),reactions,viewCount:views,readerIdentities:null,replies:recent.rows.filter(row=>exactQuote(row,t.ref,g.id)).map(row=>this.present(row,names)),replyCoverage:"latest up to 200 messages; partial"};
+ }
+ async send(g,text,reply){
+  const rid=(randomBytes(8).readBigUInt64BE()&((1n<<63n)-1n)||1n).toString();
+  const peer=this.peer(g);
+  const payload={peer,ex_peer:peer,rid,message:{text_message:{text,mentions:[]}}};
+  if(reply){payload.reply_to={peer,rid:reply.rid,date:{value:reply.date}};if(reply.seq!==undefined)payload.reply_to.seq={value:reply.seq};}
+  try{
+   await this.rpc(messaging,"SendMessage","SendMessage","DefaultResponse",payload);
+   for(const wait of [0,500,1500]){
+    if(wait)await sleep(wait);
+    const batch=await this.page(g,Date.now(),40);
+    const row=verifiedSend(batch.rows,{rid,owner:this.policy.owner,text,reply,groupId:g.id});
+    if(row)return {sent:true,status:"sent_verified",messageRef:refOf(row)};
+   }
+  }catch{}
+  return {sent:null,status:"delivery_unknown",note:"Do not retry; inspect group history."};
+ }
+ async react(g,target,code){
+  try{
+   await this.rpc(abacus,"MessageSetReaction","MessageSetReaction","MessageSetReaction",{peer:this.peer(g),rid:target.ref.rid,date:target.ref.date,code});
+   const checked=await this.target(g,refOf(target.row));
+   if(verifiedReaction(checked.row,this.policy.owner,code))return {status:"reaction_verified",reacted:true};
+  }catch{}
+  return {status:"delivery_unknown",reacted:null,note:"Do not retry; inspect message details."};
+ }
+}

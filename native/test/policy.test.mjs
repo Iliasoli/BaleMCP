@@ -1,0 +1,18 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {groupCandidates,requireGroup,requireOwner,parseRef,exactQuote,verifiedSend,verifiedReaction,swaCommand,canonicalAction,long} from "../policy.mjs";
+const group={peer:{type:2,id:"100"},ex_info:{ex_peer_type:"EX_PEER_TYPE_GROUP"}};
+const res={dialogs:[group],group_peers:[{group_id:"100",access_hash:"9223372036854775807"}]};
+test("exact group with int64 hash",()=>assert.equal(groupCandidates(res)[0].accessHash,"9223372036854775807"));
+test("channel and missing classification rejected",()=>{for(const t of ["EX_PEER_TYPE_CHANNEL",undefined])assert.deepEqual(groupCandidates({...res,dialogs:[{...group,ex_info:{ex_peer_type:t}}]}),[]);});
+test("conflicting group metadata rejected",()=>assert.deepEqual(groupCandidates({...res,groups:[{id:100,ex_info:{ex_peer_type:"EX_PEER_TYPE_CHANNEL"}}]}),[]));
+test("wrong alias blocked",()=>assert.throws(()=>requireGroup(groupCandidates(res),{alias:"school",groupId:"100"},"other")));
+test("wrong account blocked",()=>assert.throws(()=>requireOwner({owner:"10"},{owner:"11"})));
+test("large rid exact",()=>assert.equal(parseRef("9223372036854775807|1730000000000").rid,"9223372036854775807"));
+test("out of range rejected",()=>assert.throws(()=>long("9223372036854775808")));
+test("SWA command exact",()=>{assert.equal(swaCommand("SWA: hello"),true);assert.equal(swaCommand("quote SWA: hello"),false);assert.equal(swaCommand("SWA:"),false);});
+const row={rid:"9",date:1730000000100,sender_uid:10,message:{text_message:{text:"test"}},quoted_message:{quoted_peer:{type:2,id:100},message_id:{value:"5"},message_date:1730000000000},reactions:[{code:"👍",users:[10]}]};
+test("quote must match group, rid and date",()=>{const r=parseRef("5|1730000000000");assert.equal(exactQuote(row,r,"100"),true);assert.equal(exactQuote(row,r,"101"),false);assert.equal(exactQuote(row,{...r,date:r.date+1},"100"),false);});
+test("delivery verified by exact outgoing rid and text",()=>{assert.ok(verifiedSend([row],{rid:"9",owner:"10",text:"test"}));assert.equal(verifiedSend([row],{rid:"9",owner:"11",text:"test"}),undefined);});
+test("reaction checks self",()=>{assert.equal(verifiedReaction(row,"10","👍"),true);assert.equal(verifiedReaction(row,"11","👍"),false);});
+test("reply action exact schema",()=>{assert.deepEqual(canonicalAction({kind:"reply",messageRef:"5|1730000000000",text:"hello"}),{kind:"reply",messageRef:"5|1730000000000",text:"hello"});assert.throws(()=>canonicalAction({kind:"reaction",messageRef:"5|1730000000000",code:"👍",extra:1}));});

@@ -1,0 +1,11 @@
+.sdk/
+node_modules/
+*.session
+*.log
+.env
+.env.*
+state.json
+state.lock
+*.key
+*.pem
+runtime/

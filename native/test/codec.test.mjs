@@ -1,0 +1,25 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createRequire} from "node:module";
+import {existsSync} from "node:fs";
+import {fileURLToPath} from "node:url";
+const require=createRequire(import.meta.url);
+const installed=existsSync(fileURLToPath(new URL("../.sdk/balejs/dist/core/proto.js",import.meta.url)));
+test("pinned SDK codec preserves exact peer, 64-bit RID and reply reference",{skip:!installed},()=>{
+ const {encodeMessage,decodeMessage}=require("../.sdk/balejs/dist/core/proto.js");
+ const peer={type:2,id:100,access_hash:"9223372036854775807"};
+ const input={peer,ex_peer:peer,rid:"9223372036854775806",message:{text_message:{text:"سلام",mentions:[]}},reply_to:{peer,rid:"123",date:{value:1730000000000}}};
+ const decoded=decodeMessage("request.SendMessage",encodeMessage("request.SendMessage",input));
+ assert.equal(decoded.peer.access_hash,peer.access_hash);
+ assert.equal(decoded.ex_peer.access_hash,peer.access_hash);
+ assert.equal(decoded.rid,input.rid);
+ assert.equal(decoded.message.text_message.text,"سلام");
+ assert.equal(decoded.reply_to.date.value,"1730000000000");
+});
+test("history codec preserves reactions and sender names",{skip:!installed},()=>{
+ const {encodeMessage,decodeMessage}=require("../.sdk/balejs/dist/core/proto.js");
+ const input={history:[{sender_uid:10,rid:"9",date:1730000000000,message:{text_message:{text:"test"}},reactions:[{code:"👍",users:[10],cardinality:{value:"1"}}]}],users:[{id:10,name:"Test"}]};
+ const output=decodeMessage("response.LoadHistory",encodeMessage("response.LoadHistory",input));
+ assert.equal(output.history[0].reactions[0].cardinality.value,"1");
+ assert.equal(output.users[0].name,"Test");
+});

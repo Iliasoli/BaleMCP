@@ -1,0 +1,52 @@
+export class SafeError extends Error {constructor(code){super(code);this.code=code;}}
+export function requireThat(value,code){if(!value)throw new SafeError(code);}
+export function id(value){const s=String(value??"");requireThat(/^[1-9][0-9]{0,9}$/.test(s)&&Number(s)<=2147483647,"INVALID_PEER");return s;}
+export function long(value){const s=String(value??"");requireThat(/^-?[0-9]{1,19}$/.test(s)&&BigInt(s)>=-(1n<<63n)&&BigInt(s)<(1n<<63n),"INVALID_INT64");return String(BigInt(s));}
+export function timestamp(value){const n=Number(value);requireThat(Number.isSafeInteger(n)&&n>0,"INVALID_DATE");return n;}
+export function refOf(row){return long(row.rid)+"|"+timestamp(row.date);}
+export function parseRef(ref){const parts=String(ref).split("|");requireThat(parts.length===2,"INVALID_MESSAGE_REF");return {rid:long(parts[0]),date:timestamp(parts[1])};}
+export function groupType(value){return value===2||value==="2"||value==="EX_PEER_TYPE_GROUP";}
+export function groupCandidates(response){
+ const groups=new Map((response.groups??[]).map(g=>[String(g.id),g]));
+ const hashes=new Map((response.group_peers??[]).map(g=>[String(g.group_id),g.access_hash]));
+ const result=[];
+ for(const d of response.dialogs??[]){
+  const p=d.peer;if(!p||Number(p.type)!==2)continue;
+  const g=groups.get(String(p.id));
+  const types=[d.ex_info?.ex_peer_type,g?.ex_info?.ex_peer_type].filter(v=>v!==undefined&&v!==null);
+  if(!types.length||!types.every(groupType))continue;
+  try{
+   const groupId=id(p.id), accessHash=long(hashes.get(groupId)??g?.access_hash??p.access_hash);
+   if(accessHash==="0")continue;
+   result.push({id:groupId,accessHash,title:String(g?.title??"Group "+groupId).slice(0,200),availableReactions:Array.isArray(g?.available_reactions)?g.available_reactions.filter(v=>typeof v==="string"):[]});
+  }catch{}
+ }
+ return result;
+}
+export function requireGroup(groups,policy,alias){
+ requireThat(alias===policy.alias,"GROUP_NOT_APPROVED");
+ const group=groups.find(g=>g.id===policy.groupId);
+ requireThat(group,"GROUP_NOT_FOUND_OR_NOT_VERIFIED");
+ return group;
+}
+export function requireOwner(session,policy){requireThat(id(session.owner)===id(policy.owner),"ACCOUNT_MISMATCH");}
+export function textValue(s){requireThat(typeof s==="string"&&s.trim().length>0&&s.length<=1000&&!s.includes("\u0000"),"INVALID_TEXT");return s;}
+export function swaCommand(s){return typeof s==="string"&&s.length<=4000&&/^SWA(?:\s*:\s*|\s+)\S/s.test(s);}
+export function exactQuote(row,ref,groupId){
+ const q=row.quoted_message;
+ if(!q||String(q.quoted_peer?.id)!==String(groupId)||Number(q.quoted_peer?.type)!==2)return false;
+ try{return long(q.message_id?.value)===ref.rid&&timestamp(q.message_date)===ref.date;}catch{return false;}
+}
+export function messageText(row){return typeof row.message?.text_message?.text==="string"?row.message.text_message.text:null;}
+export function verifiedSend(rows,{rid,owner,text,reply,groupId}){
+ return rows.find(row=>{try{return long(row.rid)===rid&&String(row.sender_uid)===String(owner)&&messageText(row)===text&&(!reply||exactQuote(row,reply,groupId));}catch{return false;}});
+}
+export function verifiedReaction(row,owner,code){return (row.reactions??[]).some(r=>r.code===code&&Array.isArray(r.users)&&r.users.some(u=>String(u)===String(owner)));}
+export function canonicalAction(action){
+ requireThat(action&&typeof action==="object","INVALID_ACTION");
+ const p=parseRef(action.messageRef);
+ const messageRef=p.rid+"|"+p.date;
+ if(action.kind==="reply"){requireThat(Object.keys(action).length===3,"INVALID_ACTION");return {kind:"reply",messageRef,text:textValue(action.text)};}
+ requireThat(action.kind==="reaction"&&Object.keys(action).length===3&&typeof action.code==="string"&&action.code.length>0&&action.code.length<=32&&!/[\x00-\x1f]/.test(action.code),"INVALID_ACTION");
+ return {kind:"reaction",messageRef,code:action.code};
+}

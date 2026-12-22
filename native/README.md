@@ -1,0 +1,75 @@
+# BaleMCP V1 Native (experimental)
+ 
+This is a browserless Node.js 22+ source port for Windows and Linux/Altare. It uses the MIT-licensed [Zellias/balejs](https://github.com/Zellias/balejs) WebSocket and gRPC-web transport pinned to commit `c288e695f4f1fd4229b05a1a582c8b86e7ad8157`. The setup script extends only the protobuf definitions used by the bridge. It does not redistribute the upstream SDK: its code, copyright and license remain in the local git checkout. Protocol field layouts were cross-checked against the independent public Bale protocol references. Bale's private RPC API is unofficial and subject to change; use only with your own account, authorized data, and in compliance with Bale's rules.
+
+**Status:** source implementation; real Bale login, RPC connectivity, sends, replies, reactions and pagination have not been verified against a live account. No executable binaries are provided. Do not treat this as a drop-in replacement for the tested browser adapter. No Chrome, Playwright, Xvfb, VNC or Chrome sandbox changes.
+
+## Linux / Altare
+
+Run as the dedicated non-root user, with Node.js 22+, npm, git, bash, tmux and util-linux (flock). Altare's systemd is not needed. From your SSH terminal:
+
+```bash
+git clone https://github.com/Iliasoli/BaleMCP.git ~/BaleMCP
+cd ~/BaleMCP/native
+bash linux/setup.sh
+node server.mjs --enroll
+node server.mjs --check
+```
+
+The first command in the setup script installs dependencies; the SDK build fetches a pinned commit. Installation and tests require network access to GitHub/npm. If the codec tests are skipped, the SDK was not built; do not proceed.
+
+Enrollment prompts for your existing account's phone number and login code in the local SSH terminal. It lists only explicitly verified groups locally. Select one group and give it an alias. No sign-up, automatic OTP requests during MCP calls, password or code in ChatGPT, or browser session transfer.
+
+Stop the Windows tunnel before starting a replacement using the same tunnel ID. Download the official Linux AMD64 tunnel runtime from your existing Secure MCP Tunnel setup, transfer it to your VPS (e.g. with SCP), and make it executable. The official runtime is not included. Do not copy the Windows executable.
+
+```bash
+chmod +x ~/tunnel-client-runtime
+node server.mjs --enable-send
+node server.mjs --enable-swa
+bash linux/configure.sh
+bash linux/start.sh
+tmux attach -t =balemcp-native
+```
+
+Use Ctrl+B then D to detach. Stop with `bash linux/stop.sh`; keep the Altare sandbox running. Runtime crashes restart after 15 seconds; a sandbox restart requires manually starting again. Health endpoint: `curl -fsS http://127.0.0.1:18080/readyz`. No public VNC or MCP port.
+
+## Windows
+
+Install Node.js 22+, Git and the official Windows tunnel runtime. Use PowerShell from a path you own:
+
+```powershell
+git clone https://github.com/Iliasoli/BaleMCP.git
+cd BaleMCP\native
+.\windows\setup.ps1
+node server.mjs --enroll
+node server.mjs --check
+node server.mjs --enable-send
+node server.mjs --enable-swa
+.\windows\configure.ps1
+.\windows\start.ps1
+```
+
+If local script execution is blocked, review the scripts and use your organization's approved PowerShell execution policy. The tunnel key is encrypted with Windows user-bound DPAPI. Keep the PowerShell window running, or use your own trusted service/scheduler.
+
+## 12 tools
+
+- bale_open, bale_status, bale_approved_chats, bale_close
+- bale_read_recent (50), bale_read_history (200 per call, bounded pages)
+- bale_message_details (matching quote replies, reaction participants available from history, optional nonincrementing view count)
+- bale_prepare_send, bale_send_approved
+- bale_send_swa (explicit current human SWA command, locally enabled)
+- bale_prepare_action, bale_execute_action (quoted replies and reactions, subsequent approval)
+
+Reader identities are not supported. Names may be missing, reaction lists may be incomplete, and history pagination may stop early. Missing counts remain unknown. All writes are journaled before dispatch, rate limited to one every 30 seconds, and identical writes are blocked for 24 hours. An uncertain result is never automatically retried. Host approvals remain in force; the bridge cannot independently authenticate the human's chat text and relies on a trusted host for approval/SWA provenance.
+
+## State and recovery
+
+State resides outside the repository at `~/.balemcp-native` (Windows: `%USERPROFILE%\.balemcp-native`). Linux state files are owner-only. Windows account-folder ACLs must be restricted to the user; Bale session token storage is not encrypted at rest by this implementation. Do not share the directory, mount it into untrusted workloads, or upload it to GitHub. VPS operators may have access to your VM/container and its storage. Use a private, trusted host.
+
+Stop the runtime before changing configuration. `node server.mjs --relogin` renews the token only for the same enrolled account and group. `--disable-send` disables all writes and SWA; `--disable-swa` disables SWA only. A truly mismatched owner is not silently replaced. A local state lock prevents concurrent server/CLI instances; the runtime may recover a stale lock if the PID is no longer alive. Do not manually remove a lock while another instance runs.
+
+## Verification
+
+Run `npm test` after setup. Policy tests do not require Bale. Codec tests require the built SDK and exercise actual protobuf serialization. The live integration is experimental, not verified in this environment. If the native API fails, stop and retain the working browser edition on Windows; do not disable browser security as a workaround.
+
+No credentials, browser profiles, group data, or tunnel binaries are included in this repository.
