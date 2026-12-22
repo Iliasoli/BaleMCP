@@ -35,20 +35,15 @@ export function requireGroup(groups,policy,alias){
 }
 export function requireOwner(session,policy){requireThat(id(session.owner)===id(policy.owner),"ACCOUNT_MISMATCH");}
 export function textValue(s){requireThat(typeof s==="string"&&s.trim().length>0&&s.length<=1000&&!s.includes("\u0000"),"INVALID_TEXT");return s;}
-// An explicit, anchored uppercase SWA token, tolerant of dictation punctuation.
-// Strip only delimiters, never search inside quoted or forwarded text.
+// Shared SWA authorization prefix. The trusted host determines the requested
+// action from the current user's intent, not from a required second keyword.
 const swaPrefix=/^SWA(?=[\s,:;،؛：\-–—])[\s,:;،؛：\-–—]+/u;
-const replyVerb=/^(?:[Rr][Ee][Pp][Ll][Yy]|[Aa][Nn][Ss][Ww][Ee][Rr]|[Rr][Ee][Ss][Pp][Oo][Nn][Dd]|جواب|پاسخ)(?=$|[\s,:;،؛：\-–—])/u;
-function swaBody(s){
- if(typeof s!=="string"||s.length>4000||!swaPrefix.test(s))return null;
- const body=s.replace(swaPrefix,"").replace(/^comma(?=[\s,:;،؛：\-–—])[\s,:;،؛：\-–—]+/i,"").trim();
- return body.length?body:null;
+export function swaCommand(s){
+ if(typeof s!=="string"||s.length>4000||!swaPrefix.test(s))return false;
+ const body=s.replace(swaPrefix,"").replace(/^comma(?:$|[\s,:;،؛：\-–—]+)/i,"").trim();
+ return body.length>0;
 }
-export function swaReplyCommand(s){
- const body=swaBody(s);
- return body!==null&&replyVerb.test(body)&&body.replace(replyVerb,"").replace(/^[\s,:;،؛：\-–—]+/u,"").trim().length>0;
-}
-export function swaCommand(s){const body=swaBody(s);return body!==null&&!replyVerb.test(body);}
+export function swaReplyCommand(s){return swaCommand(s);}
 export function authorizeSwaReply(policy,command,action){
  requireThat(policy.send===true,"SEND_NOT_ENABLED");
  requireThat(policy.swa===true,"SWA_NOT_ENABLED");

@@ -2,7 +2,7 @@
 
 <img src="docs/assets/hero.svg" alt="BaleMCP Native — Your messages, your infrastructure." width="100%">
 
-[![Version](https://img.shields.io/badge/version-1.1.4-137d69?style=flat-square)](native/package.json)
+[![Version](https://img.shields.io/badge/version-1.1.5-137d69?style=flat-square)](native/package.json)
 [![Status](https://img.shields.io/badge/status-experimental-d97706?style=flat-square)](#project-status)
 [![Node.js](https://img.shields.io/badge/Node.js-22%2B-43853d?style=flat-square&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 [![Linux](https://img.shields.io/badge/Linux-supported%20target-334155?style=flat-square&logo=linux&logoColor=white)](#linux--altare)
@@ -350,3 +350,7 @@ The new `bale_reply_swa` tool accepts one explicit current human request startin
 ## V1.1.4 — Punctuation-tolerant SWA commands
 
 The shared anchored uppercase `SWA` regex accepts whitespace, comma, colon, semicolon, Persian punctuation and dashes. Dictated `SWA comma reply ...` is also recognized. Explicit reply verbs (reply, answer, respond, جواب, پاسخ) route to `bale_reply_swa`; plain sends continue to use `bale_send_swa`. Embedded or quoted authorization and empty commands are rejected. Local opt-ins, host permissions, exact group/target checks, shared rate limits and approval requirements for other writes remain unchanged. Two new regression tests; live deployment pending.
+
+## V1.1.5 — Unified SWA prefix
+
+Both SWA text tools use the same anchored standalone uppercase `SWA` regex, accepting whitespace or punctuation and optional dictated `comma`. There is no required second word. The trusted host selects send versus quoted reply based on the current human's actual requested action, resolves the exact target, and passes the current command verbatim. Prefix validation does not establish intent or authenticate human provenance by itself. Unclear commands must not trigger writes. Existing separate local opt-ins, host permissions, group/target verification, shared duplicate journal and rate limits remain in force; reactions and polls still require subsequent approval. Six SWA regression tests updated. Live deployment pending.
