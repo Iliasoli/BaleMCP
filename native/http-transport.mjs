@@ -25,7 +25,7 @@ function reject(res,status){
  res.writeHead(status,{"Content-Type":"application/json","Cache-Control":"no-store",...(status===401?{"WWW-Authenticate":'Bearer realm="BaleMCP"'}:{}),...(status===405?{Allow:"POST"}:{})});
  res.end(JSON.stringify({jsonrpc:"2.0",error:{code:-32000,message:"Request rejected"},id:null}));
 }
-export async function startHttp({token,makeServer,port=18082}){
+export async function startHttp({token,makeServer,eventRequest,port=18082}){
  if(!validToken(token)||!Number.isInteger(port)||port<1024||port>65535)throw Error("INVALID_HTTP_CONFIG");
  let active=0,stopping=false;
  const listener=createServer({maxHeaderSize:8192,requestTimeout:15000,headersTimeout:10000,keepAliveTimeout:5000},async(req,res)=>{
@@ -41,6 +41,12 @@ export async function startHttp({token,makeServer,port=18082}){
    let body;try{body=JSON.parse(Buffer.concat(chunks).toString("utf8"));}catch{reject(res,400);return;}
    if(!body||typeof body!=="object"||Array.isArray(body)){reject(res,400);return;}
    if(res.destroyed||stopping)return;
+   if(eventRequest&&typeof body.method==="string"&&body.method.startsWith("events/")){
+    if(body.jsonrpc!=="2.0"||!Object.hasOwn(body,"id")||!(typeof body.id==="string"||typeof body.id==="number")){reject(res,400);return;}
+    const reply=await eventRequest(body);
+    if(!res.destroyed&&!res.headersSent){res.writeHead(200,{"Content-Type":"application/json"});res.end(JSON.stringify({jsonrpc:"2.0",id:body.id,...reply}));}
+    return;
+   }
    server=makeServer();
    // SDK v1 stateless transports are single-request instances.
    transport=new StreamableHTTPServerTransport({sessionIdGenerator:undefined,enableJsonResponse:true});

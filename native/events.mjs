@@ -45,6 +45,7 @@ export class EventMonitor{
     this.seen.set(ref,this.now());while(this.seen.size>1000)this.seen.delete(this.seen.keys().next().value);
     this.events.push(event);if(this.events.length>MAX){this.events.shift();this.dropped++;}
     this.verified++;
+    if(this.onEvent)this.onEvent(event);
    }catch{this.errors++;this.dropped++;}
   }
  }
