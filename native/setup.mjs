@@ -42,6 +42,19 @@ patch("struct.proto",s=>{
 });
 patch("request.proto",s=>s.replace("struct.InfoMessage reply_to = 5;","struct.NativeQuoteReference reply_to = 5;").replace("struct.Peer ex_peer = 6;","struct.ExPeer ex_peer = 6;"));
 patch("response.proto",s=>extend(s,"LoadHistory","  repeated struct.User users = 2;\n  repeated struct.UserOutPeer user_peers = 3;\n  repeated struct.Group groups = 4;\n  repeated struct.GroupOutPeer group_peers = 5;","struct.User users"));
+// Correct the pinned SDK's unary gRPC-Web data/trailer frame parsing.
+// Original helper accidentally included trailer-frame bytes in the protobuf.
+{
+ const p=join(root,"src","core","grpc.ts");
+ let source=readFileSync(p,"utf8");
+ const start=source.indexOf("function cleanGrpcBody(");
+ const end=source.indexOf("function headerValue(",start);
+ if(start<0||end<0)throw new Error("Missing pinned gRPC parser");
+ const from=source.slice(start-7,start)==="export "?start-7:start;
+ source=source.slice(0,from)+"export function cleanGrpcBody(content: Uint8Array): Buffer {\n  const body = Buffer.from(content);\n  let offset = 0;\n  let data: Buffer | undefined;\n  let status: number | undefined;\n  let message = \"\";\n  while (offset < body.length) {\n    if (offset + 5 > body.length) throw new BaleRpcError(-1, \"GRPC_FRAME_INVALID\");\n    const flag = body.readUInt8(offset);\n    const length = body.readUInt32BE(offset + 1);\n    offset += 5;\n    if (length > body.length - offset) throw new BaleRpcError(-1, \"GRPC_FRAME_INVALID\");\n    const frame = body.subarray(offset, offset + length);\n    offset += length;\n    if (flag === 0) {\n      if (data !== undefined) throw new BaleRpcError(-1, \"GRPC_FRAME_INVALID\");\n      data = frame;\n    } else if (flag === 0x80) {\n      for (const line of frame.toString(\"utf8\").split(/\\r?\\n/)) {\n        const sep = line.indexOf(\":\");\n        if (sep < 0) continue;\n        const key = line.slice(0, sep).trim().toLowerCase();\n        const value = line.slice(sep + 1).trim();\n        if (key === \"grpc-status\") {\n          if (!/^\\d+$/.test(value)) throw new BaleRpcError(-1, \"GRPC_FRAME_INVALID\");\n          status = Number(value);\n        }\n        if (key === \"grpc-message\") message = value;\n      }\n    } else if (flag === 1 || flag === 0x81) {\n      throw new BaleRpcError(-1, \"GRPC_COMPRESSED_FRAME_UNSUPPORTED\");\n    } else {\n      throw new BaleRpcError(-1, \"GRPC_FRAME_INVALID\");\n    }\n  }\n  if (status !== undefined && status !== 0) throw new BaleRpcError(status, message || \"RPC_REJECTED\");\n  if (data === undefined && status !== 0) throw new BaleRpcError(-1, \"GRPC_FRAME_INVALID\");\n  return data ?? Buffer.alloc(0);\n}\n\n"+source.slice(end);
+ if(!source.includes('"x-grpc-web": "1"'))source=source.replace('"content-type": "application/grpc-web+proto",','"content-type": "application/grpc-web+proto",\n      "x-grpc-web": "1",');
+ writeFileSync(p,source);
+}
 run("npm",["ci","--no-audit","--no-fund"],root);
 run("npm",["run","build"],root);
 console.log("Pinned BaleJS transport built. Run npm test, then node server.mjs --enroll.");

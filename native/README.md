@@ -73,3 +73,7 @@ Stop the runtime before changing configuration. `node server.mjs --relogin` rene
 Run `npm test` after setup. Policy tests do not require Bale. Codec tests require the built SDK and exercise actual protobuf serialization. The live integration is experimental, not verified in this environment. If the native API fails, stop and retain the working browser edition on Windows; do not disable browser security as a workaround.
 
 No credentials, browser profiles, group data, or tunnel binaries are included in this repository.
+
+### Native login diagnostics
+
+If enrollment fails before the OTP prompt, update the checkout and rebuild the patched SDK with `npm run setup`, then run `npm test`. The login error includes its stage plus an allowlisted RPC/network code, never raw response bodies, phone numbers, OTPs, or tokens. Repeated login attempts may be rate limited. To test connectivity without sending an OTP, use `curl -sS -o /dev/null -w 'HTTP %{http_code}\\n' --connect-timeout 10 --max-time 20 https://next-ws.bale.ai/`. Any HTTP response establishes basic connectivity, not authentication success. Do not disable TLS verification.
