@@ -17,3 +17,7 @@ Official references: https://developers.openai.com/plugins/build/mcp-events ; ht
 ## Beta 2 diagnostics
 
 After a subscription attempt, inspect `bale_event_status.webhooks.lastSubscription` or `tmux capture-pane -pt balemcp-http -S -80`. REQUEST without acceptance or rejection indicates unfinished processing; no REQUEST indicates no observed subscription invocation. A categorized failure and numeric HTTP status are exposed, never callback path, body, signature, signing secret or message text. These diagnostics are in memory. Existing authorization and allowlist are unchanged. Expected 83 tests. No root cause claimed until retry. Do not retry repeatedly or enable polling as a substitute.
+
+## Beta 3 TLS fix
+
+A real Altare probe reproduced ERR_INVALID_ARG_TYPE in postPinned while regular HTTPS and both public DNS addresses worked. The cause was passing `checkServerIdentity: undefined` to Node HTTPS; Beta 3 explicitly supplies the standard `node:tls` hostname verifier. Public IP pinning, original SNI/Host, certificate verification and callback allowlisting are retained. The transport also categorizes synchronous request-construction failures. One regression test constructs an actual Node HTTPS request without transmitting external data. Expected 84 tests. Re-run the root URL postPinned probe before attempting one official subscription. Root HTTP 404 is expected; it does not prove signed challenge delivery. Do not retry an uncertain registration.

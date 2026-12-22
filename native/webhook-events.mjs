@@ -1,5 +1,6 @@
 import {createHmac,createHash,randomBytes,timingSafeEqual} from "node:crypto";
 import {request} from "node:https";
+import {checkServerIdentity} from "node:tls";
 import {lookup} from "node:dns/promises";
 import {isIP} from "node:net";
 import {eventDefinition} from "./events.mjs";
@@ -43,6 +44,11 @@ export function signedHeaders(sub,eventId,body,now=Date.now()){
  const secrets=[sub.secret];if(sub.previousSecret&&sub.previousUntil>now)secrets.push(sub.previousSecret);
  return {"Content-Type":"application/json","Content-Length":Buffer.byteLength(body),"webhook-id":eventId,"webhook-timestamp":ts,"webhook-signature":secrets.map(k=>"v1,"+createHmac("sha256",keyOf(k)).update(signed).digest("base64")).join(" "),"X-MCP-Subscription-Id":sub.id};
 }
+// Preserve hostname verification even though the TCP destination is a checked IP.
+// Supplying checkServerIdentity: undefined overrides Node's default and throws.
+export function pinnedRequestOptions(u,address,headers,signal){
+ return {hostname:address,port:443,servername:u.hostname,rejectUnauthorized:true,checkServerIdentity,agent:false,family:4,method:"POST",path:u.pathname+u.search,headers:{...headers,Host:u.hostname},signal};
+}
 export async function postPinned(url,headers,body,host){
  const u=callbackUrl(url,host);
  const signal=AbortSignal.timeout(10000);
@@ -53,12 +59,13 @@ export async function postPinned(url,headers,body,host){
  // Connect to the checked numeric address, retain DNS name for TLS and Host.
  const address=addresses[0].address;
  return new Promise((resolve,reject)=>{
-  const req=request({hostname:address,port:443,servername:u.hostname,rejectUnauthorized:true,checkServerIdentity:undefined,agent:false,family:4,method:"POST",path:u.pathname+u.search,headers:{...headers,Host:u.hostname},signal},res=>{
+  let req;try{req=request(pinnedRequestOptions(u,address,headers,signal),res=>{
    const chunks=[];let size=0;
    res.on("data",chunk=>{size+=chunk.length;if(size>16384){res.destroy();reject(callbackError("response_too_large"));}else chunks.push(chunk);});
    res.on("error",()=>reject(callbackError("network_error")));
    res.on("end",()=>resolve({status:res.statusCode,body:Buffer.concat(chunks).toString("utf8")}));
   });
+  }catch(e){reject(callbackError(e?.code==="ERR_INVALID_ARG_TYPE"?"invalid_https_options":"request_construction_failed"));return;}
   req.on("error",e=>{const code=e?.code;const safe=["ECONNREFUSED","ECONNRESET","ENETUNREACH","EHOSTUNREACH","ETIMEDOUT","CERT_HAS_EXPIRED","ERR_TLS_CERT_ALTNAME_INVALID","UNABLE_TO_VERIFY_LEAF_SIGNATURE","SELF_SIGNED_CERT_IN_CHAIN","DEPTH_ZERO_SELF_SIGNED_CERT"];reject(callbackError(signal.aborted?"timeout":safe.includes(code)?code.toLowerCase():"network_error"));});req.end(body);
  });
 }
