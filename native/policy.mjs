@@ -35,7 +35,16 @@ export function requireGroup(groups,policy,alias){
 }
 export function requireOwner(session,policy){requireThat(id(session.owner)===id(policy.owner),"ACCOUNT_MISMATCH");}
 export function textValue(s){requireThat(typeof s==="string"&&s.trim().length>0&&s.length<=1000&&!s.includes("\u0000"),"INVALID_TEXT");return s;}
-export function swaCommand(s){return typeof s==="string"&&s.length<=4000&&/^SWA(?:\s*:\s*|\s+)\S/s.test(s);}
+export function swaReplyCommand(s){return typeof s==="string"&&s.length<=4000&&/^SWA[ \t]+reply(?:[ \t]*:[ \t]*|[ \t]+)\S/s.test(s);}
+export function swaCommand(s){return typeof s==="string"&&s.length<=4000&&/^SWA(?:\s*:\s*|\s+)\S/s.test(s)&&!/^SWA[ \t]+reply(?:[ \t:]|$)/s.test(s);}
+export function authorizeSwaReply(policy,command,action){
+ requireThat(policy.send===true,"SEND_NOT_ENABLED");
+ requireThat(policy.swa===true,"SWA_NOT_ENABLED");
+ requireThat(policy.swaReplies===true,"SWA_REPLIES_NOT_ENABLED");
+ requireThat(swaReplyCommand(command),"EXPLICIT_SWA_REPLY_REQUIRED");
+ requireThat(action?.kind==="reply","INVALID_ACTION");
+ return canonicalAction(action);
+}
 export function exactQuote(row,ref,groupId){
  const q=row.quoted_message;
  if(!q||String(q.quoted_peer?.id)!==String(groupId)||Number(q.quoted_peer?.type)!==2)return false;

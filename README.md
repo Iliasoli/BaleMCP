@@ -2,12 +2,12 @@
 
 <img src="docs/assets/hero.svg" alt="BaleMCP Native — Your messages, your infrastructure." width="100%">
 
-[![Version](https://img.shields.io/badge/version-1.1.0-137d69?style=flat-square)](native/package.json)
+[![Version](https://img.shields.io/badge/version-1.1.3-137d69?style=flat-square)](native/package.json)
 [![Status](https://img.shields.io/badge/status-experimental-d97706?style=flat-square)](#project-status)
 [![Node.js](https://img.shields.io/badge/Node.js-22%2B-43853d?style=flat-square&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 [![Linux](https://img.shields.io/badge/Linux-supported%20target-334155?style=flat-square&logo=linux&logoColor=white)](#linux--altare)
 [![Windows](https://img.shields.io/badge/Windows-supported%20target-2563eb?style=flat-square)](#windows)
-[![MCP](https://img.shields.io/badge/MCP-19%20tools-0f766e?style=flat-square)](#tool-reference)
+[![MCP](https://img.shields.io/badge/MCP-20%20tools-0f766e?style=flat-square)](#tool-reference)
 
 **Connect ChatGPT to an authorized Bale group — without running a browser.**
 
@@ -342,3 +342,7 @@ Group info now decodes only relevant fields from GetFullGroup, tries the same ap
 ## V1.1.2 — Native poll publication candidate
 
 The poll creation RPC was acknowledged live but no poll appeared in the group. The new flow sends the returned poll ID in a Messaging.SendMessage poll payload and verifies exact outgoing RID, owner, poll ID, question, options and wire mode in history. Writes are never automatically retried; uncertain delivery may leave a registered poll. The previous invisible poll is not automatically reused or resent. Six mocked regression tests and one SDK wire test added. Live publication, client rendering and poll mode semantics remain to be confirmed. Existing approvals and local poll opt-in are unchanged.
+
+## V1.1.3 — Explicit SWA replies
+
+The new `bale_reply_swa` tool accepts one explicit current human request starting with `SWA reply`, for an exact message in the already-enrolled group. Enable separately with `node server.mjs --enable-swa-replies`, then type `ENABLE SWA REPLIES` locally after enabling send and SWA. Disable with `--disable-swa-replies`; disabling send or SWA also disables SWA replies. The tool skips the application draft step, not host approvals. Host must verify command provenance; the server cannot authenticate a userCommand string itself. No autonomous replies, no blanket authorization, no poll/reaction bypass. Exact target verification, shared duplicate journal, 30-second write cooldown and no uncertain retry remain unchanged. Four new policy tests. Live testing pending.

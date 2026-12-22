@@ -51,7 +51,7 @@ node server.mjs --enable-swa
 
 If local script execution is blocked, review the scripts and use your organization's approved PowerShell execution policy. The tunnel key is encrypted with Windows user-bound DPAPI. Keep the PowerShell window running, or use your own trusted service/scheduler.
 
-## 19 tools
+## 20 tools
 
 - bale_open, bale_status, bale_approved_chats, bale_close
 - bale_read_recent (50), bale_read_history (200 per call, bounded pages)
@@ -97,3 +97,7 @@ Group info now decodes only relevant fields from GetFullGroup, tries the same ap
 ## V1.1.2 — Native poll publication candidate
 
 The poll creation RPC was acknowledged live but no poll appeared in the group. The new flow sends the returned poll ID in a Messaging.SendMessage poll payload and verifies exact outgoing RID, owner, poll ID, question, options and wire mode in history. Writes are never automatically retried; uncertain delivery may leave a registered poll. The previous invisible poll is not automatically reused or resent. Six mocked regression tests and one SDK wire test added. Live publication, client rendering and poll mode semantics remain to be confirmed. Existing approvals and local poll opt-in are unchanged.
+
+## V1.1.3 — Explicit SWA replies
+
+The new `bale_reply_swa` tool accepts one explicit current human request starting with `SWA reply`, for an exact message in the already-enrolled group. Enable separately with `node server.mjs --enable-swa-replies`, then type `ENABLE SWA REPLIES` locally after enabling send and SWA. Disable with `--disable-swa-replies`; disabling send or SWA also disables SWA replies. The tool skips the application draft step, not host approvals. Host must verify command provenance; the server cannot authenticate a userCommand string itself. No autonomous replies, no blanket authorization, no poll/reaction bypass. Exact target verification, shared duplicate journal, 30-second write cooldown and no uncertain retry remain unchanged. Four new policy tests. Live testing pending.
