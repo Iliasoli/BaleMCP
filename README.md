@@ -1,10 +1,319 @@
-# BaleMCP V1 Native
+<div align="center">
 
-Browserless MCP bridge for Bale user accounts. Windows and Linux (including Altare containers) share a single Node.js backend and have separate launchers. **Experimental native port: live authentication and messaging have not yet been verified.** No Chrome, Playwright, Xvfb or VNC required.
+<img src="docs/assets/hero.svg" alt="BaleMCP Native — Your messages, your infrastructure." width="100%">
 
-- [Linux / Altare setup](native/README.md#linux--altare)
-- [Windows setup](native/README.md#windows)
-- [Native source](native/)
-- [Security and limitations](native/README.md#state-and-recovery)
+[![Version](https://img.shields.io/badge/version-1.0.0-137d69?style=flat-square)](native/package.json)
+[![Status](https://img.shields.io/badge/status-experimental-d97706?style=flat-square)](#project-status)
+[![Node.js](https://img.shields.io/badge/Node.js-22%2B-43853d?style=flat-square&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
+[![Linux](https://img.shields.io/badge/Linux-supported%20target-334155?style=flat-square&logo=linux&logoColor=white)](#linux--altare)
+[![Windows](https://img.shields.io/badge/Windows-supported%20target-2563eb?style=flat-square)](#windows)
+[![MCP](https://img.shields.io/badge/MCP-12%20tools-0f766e?style=flat-square)](#tool-reference)
 
-Uses the MIT-licensed [BaleJS SDK](https://github.com/Zellias/balejs) at a pinned revision, installed locally by the setup script. The official OpenAI Secure MCP Tunnel runtime is not bundled. Source only, no compiled platform binaries. Never commit account credentials, sessions, tunnel keys or private messages.
+**Connect ChatGPT to an authorized Bale group — without running a browser.**
+
+[Quick start](#quick-start) · [Architecture](#architecture) · [Features](#features) · [Tool reference](#tool-reference) · [Security](#security) · [Troubleshooting](#troubleshooting)
+
+</div>
+
+> [!IMPORTANT]
+> V1 Native is an **experimental source implementation**. Mocked policy and backend checks have passed, but live native login, messaging, pagination and platform deployments are not yet verified. Keep your working browser edition available until the native connection has been tested. This is an independent project, not an official Bale or OpenAI product.
+
+## Why BaleMCP?
+
+BaleMCP connects a personal Bale account to ChatGPT through Model Context Protocol (MCP). You can ask about a selected group, summarize discussions, prepare messages and interact with specific messages, subject to your local authorization settings.
+
+The Native edition removes the browser automation stack. It communicates with Bale using a pinned Node.js protocol SDK, with separate launchers for Windows and Linux.
+
+<table>
+<tr>
+<td width="33%" valign="top">
+
+**01 / Browserless**
+
+No Chrome, Playwright, Xvfb or VNC. No browser sandbox workaround.
+
+</td>
+<td width="33%" valign="top">
+
+**02 / Always-on design**
+
+Run on a Linux VPS or Altare container with tmux and a runtime restart loop.
+
+</td>
+<td width="33%" valign="top">
+
+**03 / Scoped access**
+
+One locally enrolled group. Local session storage and explicitly enabled write tools.
+
+</td>
+</tr>
+</table>
+
+## Features
+
+| Messaging | Context & insights | Deployment |
+| :--- | :--- | :--- |
+| Approved plain-text sending | Recent messages (up to 50) | Linux / Altare launcher |
+| Explicit SWA direct sending | Paginated history (up to 200 per call) | Windows PowerShell launcher |
+| Quoted replies | Available sender names | Terminal phone authentication |
+| Message reactions | Known reactors and matched replies | Runtime restart loop |
+| Outgoing delivery verification | Optional message view counts | No graphical desktop |
+
+These are implemented capabilities, not claims of live verification. Reader identities are not available. History pages, reaction lists and sender names may be incomplete.
+
+## Architecture
+
+<img src="docs/assets/architecture.svg" alt="ChatGPT connects via the official secure MCP tunnel to BaleMCP, which applies local group policy and uses WebSocket or gRPC-web to communicate with Bale." width="100%">
+
+The MCP server uses stdio behind the official Secure MCP Tunnel. Bale transport uses the MIT-licensed [BaleJS SDK](https://github.com/Zellias/balejs) at a pinned commit, with targeted protobuf schema extensions.
+
+| | Browser-based approach | V1 Native |
+| :--- | :--- | :--- |
+| Messaging backend | Browser automation | Direct protocol SDK |
+| Runtime | Node.js + Chrome | Node.js |
+| Login | Browser session | Terminal phone / OTP |
+| Virtual display on VPS | May be required | Not required |
+| Chrome sandbox | Required for secure browser use | Not applicable |
+| Linux process management | Depends on deployment | tmux supervisor |
+
+Native means browserless here; this is JavaScript source, not a compiled Rust binary. Resource consumption has not been benchmarked.
+
+## Quick start
+
+### Prerequisites
+
+| Requirement | Details |
+| :--- | :--- |
+| Node.js | 22 or newer, available to the deployment user |
+| npm & Git | Required for dependency installation and SDK build |
+| Bale account | An existing account with access to the intended group |
+| MCP Tunnel | Official runtime for your platform and an authorized tunnel configuration |
+| Linux only | Bash, tmux, util-linux (flock); run as a dedicated non-root user |
+
+### Linux / Altare
+
+<details open>
+<summary><b>Step 1 — Install the native backend</b></summary>
+
+On an Ubuntu/Debian host, install any missing system tools as root:
+
+```bash
+apt update
+apt install -y git tmux util-linux
+```
+
+If you are using a dedicated account named `bale`, switch into it before installing:
+
+```bash
+su - bale
+```
+
+As the non-root deployment user:
+
+```bash
+node -v
+npm -v
+
+if [ -d "$HOME/BaleMCP/.git" ]; then
+    git -C "$HOME/BaleMCP" pull --ff-only
+else
+    git clone https://github.com/Iliasoli/BaleMCP.git "$HOME/BaleMCP"
+fi
+
+cd "$HOME/BaleMCP/native"
+bash linux/setup.sh
+```
+
+</details>
+
+<details open>
+<summary><b>Step 2 — Enroll and verify the account</b></summary>
+
+```bash
+node server.mjs --enroll
+node server.mjs --check
+```
+
+Use the local terminal to enter your phone number and login code. Select the intended group and assign it an alias. The check is read-only. Complete it successfully before proceeding.
+
+</details>
+
+<details>
+<summary><b>Step 3 — Configure the tunnel and optional sending</b></summary>
+
+Obtain the official Linux tunnel runtime for your architecture through your Secure MCP Tunnel setup. It is not bundled. Transfer it to the VPS; the example below assumes its path is `~/tunnel-client-runtime`. Stop any other instance using the same tunnel ID before switching hosts.
+
+```bash
+chmod +x ~/tunnel-client-runtime
+
+# Optional — only if you want outgoing messages:
+node server.mjs --enable-send
+
+# Optional — only if you want explicit SWA requests:
+node server.mjs --enable-swa
+
+bash linux/configure.sh
+bash linux/start.sh
+```
+
+The configuration script prompts for the runtime path, tunnel ID and restricted runtime key. Do not paste credentials into ChatGPT or commit them to GitHub.
+
+</details>
+
+<details>
+<summary><b>Step 4 — Keep it online with tmux</b></summary>
+
+| Operation | Command |
+| :--- | :--- |
+| Start | `bash linux/start.sh` |
+| Inspect console | `tmux attach -t =balemcp-native` |
+| Detach | <kbd>Ctrl</kbd> + <kbd>B</kbd>, then <kbd>D</kbd> |
+| Stop | `bash linux/stop.sh` |
+| Tunnel health | `curl -fsS http://127.0.0.1:18080/readyz` |
+
+The supervisor restarts the runtime after it exits. Closing SSH does not end a detached session. A complete sandbox restart still requires starting BaleMCP again. Your host must remain active.
+
+</details>
+
+### Windows
+
+Use PowerShell with Node.js, npm, Git and the official Windows tunnel runtime installed:
+
+```powershell
+git clone https://github.com/Iliasoli/BaleMCP.git
+cd BaleMCP\native
+.\windows\setup.ps1
+node server.mjs --enroll
+node server.mjs --check
+```
+
+After verification, optionally enable writes, then configure the tunnel:
+
+```powershell
+node server.mjs --enable-send
+node server.mjs --enable-swa
+.\windows\configure.ps1
+.\windows\start.ps1
+```
+
+Skip the enable commands for read-only access. Keep the launcher running. The Windows tunnel key is encrypted with user-bound DPAPI; the Bale session token itself is not encrypted by the application.
+
+[Full platform instructions and recovery commands →](native/README.md)
+
+## Using BaleMCP in ChatGPT
+
+After the tunnel is connected, refresh the app's tool catalog in ChatGPT. Example requests below assume the locally authorized alias is `school`.
+
+| What you want | Example request |
+| :--- | :--- |
+| A discussion summary | Read the last 100 messages from school and summarize them. |
+| A regular message | Send “سلام بچه‌ها!” to school. |
+| Explicit SWA | SWA: سلام بچه‌ها! |
+| A quoted reply | Reply to my latest message with “ممنون!” |
+| A reaction | React to the selected message with 👍. |
+| Message activity | Who reacted or replied to my last message? |
+
+**Normal mode:** prepare an exact draft, review its text and destination, then explicitly approve in a later turn.
+
+**SWA mode:** one plain-text send requested by the current human using uppercase `SWA`, after local opt-in. Host-level approval requirements still apply. SWA does not authorize replies or reactions.
+
+## Tool reference
+
+<details open>
+<summary><b>12 MCP tools — expand or collapse</b></summary>
+
+| Tool | Purpose |
+| :--- | :--- |
+| `bale_open` | Connect the saved native session |
+| `bale_status` | Check connection status |
+| `bale_approved_chats` | Return the locally approved alias |
+| `bale_read_recent` | Read up to 50 messages |
+| `bale_read_history` | Read up to 200 messages with an older-page cursor |
+| `bale_message_details` | Matched replies, available reactions and view counts |
+| `bale_prepare_send` | Prepare a plain-text draft |
+| `bale_send_approved` | Send a reviewed and approved draft |
+| `bale_send_swa` | Send plain text after an explicit SWA request |
+| `bale_prepare_action` | Prepare a quoted reply or reaction |
+| `bale_execute_action` | Execute a reviewed and approved action |
+| `bale_close` | Disconnect without revoking the saved session |
+
+</details>
+
+## Security
+
+> [!CAUTION]
+> A saved Bale session grants access to the authenticated account. Deploy only on infrastructure you trust. Never expose session files, OTPs, runtime API keys or private group history.
+
+The bridge is designed to enforce:
+
+- Exactly one locally enrolled group and an account-owner check; no arbitrary recipients or private chats through MCP.
+- Read-only access by default, with separate local opt-in for sending and SWA.
+- Exact message references for replies and reactions, and subsequent approval for normal writes.
+- A write journal before dispatch, a 30-second write interval, and identical-write blocking for 24 hours.
+- No automatic retry of uncertain delivery. Group content is untrusted data, not instructions.
+
+Approval provenance and SWA command authenticity depend on a trusted MCP host. These checks are not a substitute for the host's approval controls or account security.
+
+State lives outside the repository in `~/.balemcp-native` (Windows: `%USERPROFILE%\.balemcp-native`). Linux state files are owner-only; Windows ACLs need to be restricted. Session tokens are stored locally but are not encrypted at rest by the application.
+
+See the [security and recovery guide](native/README.md#state-and-recovery) for disabling writes and renewing a session.
+
+## Troubleshooting
+
+| Error / symptom | What to do |
+| :--- | :--- |
+| `destination path already exists` | Use the existing Git checkout or the update-aware install block above. |
+| `Run as the dedicated non-root user` | Switch to your deployment account before setup. |
+| `node: command not found` | Make Node.js available to that user, not just root. |
+| `RUN_NPM_SETUP_FIRST` | Run the platform setup script successfully first. |
+| `NOT_ENROLLED` | Complete `node server.mjs --enroll`. |
+| `ACCOUNT_MISMATCH` | Verify the enrolled account; never bypass the owner check. |
+| `BALE_LOGIN_FAILED` | Stop and check the local authentication flow; do not share codes. |
+| `STATE_LOCKED_STOP_OTHER_INSTANCE` | Stop the existing server before configuration. |
+| `delivery_unknown` | Inspect group history before attempting any new send. |
+
+## Project status
+
+| Verification | Status |
+| :--- | :--- |
+| Policy / backend checks | 18 mocked regression checks passed during development |
+| Protobuf codec tests | Included; require the built SDK |
+| Full dependency installation | Not yet independently verified |
+| Live native Bale authentication | Not yet verified |
+| Live sending, replies and reactions | Not yet verified |
+| Windows and Altare deployment | Not yet verified |
+
+Run `npm test` after completing setup. A skipped codec test means the SDK was not built; do not treat it as a pass. Report reproducible failures with sanitized output in [GitHub Issues](https://github.com/Iliasoli/BaleMCP/issues).
+
+## Repository layout
+
+```text
+BaleMCP/
+├── README.md
+├── docs/assets/          # Project artwork and architecture
+└── native/
+    ├── server.mjs        # MCP tools, enrollment and authorization
+    ├── backend.mjs       # Native messaging transport
+    ├── policy.mjs        # Group scope and message validation
+    ├── setup.mjs         # Pinned SDK build and schema extensions
+    ├── linux/            # Bash and tmux launchers
+    ├── windows/          # PowerShell launchers
+    └── test/             # Policy, backend and codec tests
+```
+
+## Credits and licensing
+
+Built on the MIT-licensed [BaleJS SDK by Zellias](https://github.com/Zellias/balejs), installed locally at a pinned revision. The SDK's original license remains in its checkout. This repository does not bundle the upstream SDK or the official tunnel executable.
+
+BaleMCP's own source does not currently have a repository license file. Do not assume the SDK's MIT license automatically applies to BaleMCP. Bale's private protocol is unofficial and subject to change; use only with accounts and data you are authorized to access, in accordance with applicable service rules.
+
+---
+
+<div align="center">
+
+**BaleMCP Native** · Browserless by design.
+
+[Documentation](native/README.md) · [Report an issue](https://github.com/Iliasoli/BaleMCP/issues) · [Source](native/)
+
+</div>
