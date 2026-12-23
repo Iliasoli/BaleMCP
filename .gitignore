@@ -19,3 +19,6 @@ tunnel-id
 runtime-path
 tunnel.json
 *.tmp
+
+# Optional local Guard state (never commit)
+.balemcp-guard/

@@ -84,7 +84,7 @@ test("idle monitor reduces dialogue checks without delaying new observed message
  const b={...backend(),group:async()=>{calls++;return {id:"100"};}};
  await m.flush(b);assert.equal(calls,1);
  clock+=30000;await m.flush(b);assert.equal(calls,1);
- clock+=89999;await m.flush(b);assert.equal(calls,1);
+ clock+=269999;await m.flush(b);assert.equal(calls,1);
  clock+=1;await m.flush(b);assert.equal(calls,2);
  m.ingest(update(row("6",20,clock)));const next={...b,target:async()=>({row:row("6",20,clock),names:new Map()})};
  await m.flush(next);assert.equal(calls,3);assert.equal(m.status().verified,1);

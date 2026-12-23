@@ -1,22 +1,22 @@
 <div align="center">
 
-<img src="docs/assets/hero.svg" alt="BaleMCP V2.5.0 Native — 50 MCP tools, browserless messaging and persistent RPC recovery" width="100%">
+<img src="docs/assets/hero.svg" alt="BaleMCP V2.6.0 Native — 50 MCP tools, browserless messaging and persistent RPC recovery" width="100%">
 
-# BaleMCP V2.5.0 Native
+# BaleMCP V2.6.0 Native (candidate)
 
-[![Release](https://img.shields.io/badge/release-2.5.0-137d69?style=flat-square)](https://github.com/Iliasoli/BaleMCP/releases/tag/v2.5.0-native)
+[![Candidate](https://img.shields.io/badge/candidate-2.6.0-137d69?style=flat-square)](https://github.com/Iliasoli/BaleMCP/tree/v2.6-native)
 [![MCP](https://img.shields.io/badge/MCP-50%20tools-0f766e?style=flat-square)](#tool-reference)
 [![Node.js](https://img.shields.io/badge/Node.js-22%2B-43853d?style=flat-square)](https://nodejs.org/)
 [![Transport](https://img.shields.io/badge/transport-HTTP%20%2F%20stdio-2563eb?style=flat-square)](#architecture)
 
 **A browserless bridge between your authorized Bale conversations and MCP clients.**
 
-[Latest release](https://github.com/Iliasoli/BaleMCP/releases/tag/v2.5.0-native) · [Source ZIP](https://github.com/Iliasoli/BaleMCP/archive/refs/tags/v2.5.0-native.zip) · [Quick start](#quick-start) · [Events](#official-mcp-events) · [Deployment guide](https://github.com/Iliasoli/BaleMCP/blob/v2.1-auto-replies/native/README.md) · [Release history](https://github.com/Iliasoli/BaleMCP/blob/v2.5.0-native/docs/RELEASES.md)
+[V2.6 candidate branch](https://github.com/Iliasoli/BaleMCP/tree/v2.6-native) · [Source ZIP](https://github.com/Iliasoli/BaleMCP/archive/refs/heads/v2.6-native.zip) · [Quick start](#quick-start) · [Events](#official-mcp-events)
 
 </div>
 
 > [!IMPORTANT]
-> V2.5.0 is a regular source release (not a prerelease). Install the explicit `v2.5.0-native` tag; the default branch may contain older runtime code. Full release regression and live recovery validation remain pending. The project is independent, not an official Bale or OpenAI integration.
+> V2.6.0 is a source candidate on the `v2.6-native` branch. V2.5.0 remains the previous published release. Run the full regression suite and verify recovery before deployment.
 
 ## What is BaleMCP?
 
@@ -34,7 +34,32 @@ BaleMCP exposes 50 Model Context Protocol tools using a pinned BaleJS protocol S
 | Automatic text and image replies | Separate opt-ins | No | No |
 | Polls, mentions, queues and moderation | Separate opt-ins | No | No |
 
-Other features include scoped member lookup, reactions, pinned messages, message edits and exact approved deletion ranges. The optional [Persian Guard](https://github.com/Iliasoli/BaleMCP/blob/v2.5.0-native/native/GUARD.fa.md) is a separate official-bot worker, not a feature enabled by default.
+Other features include scoped member lookup, reactions, pinned messages, message edits and exact approved deletion ranges. The optional [Persian Guard](https://github.com/Iliasoli/BaleMCP/blob/v2.6-native/native/GUARD.fa.md) is a separate official-bot worker, not a feature enabled by default.
+
+## V2.6.0 — low-RPC cache and recovery candidate
+
+- Shared, scoped dialog discovery: group, channel and enrolled private sources reuse the same paginated LoadDialogs scan for up to 120 seconds. Only approved peers are retained. Channel membership is positively verified before use and at expiry. Explicit writes and moderation still use fresh live group/target verification.
+- Bounded RAM cache: up to 200 verified group history rows (2 MiB estimated serialized data), four read snapshots (2 MiB), and 200 observed sender names (64 KiB). Message data expires after 15 seconds and is invalidated on updates, writes, disconnects and failures; sender names expire after 120 seconds. No SQLite, disk history, replay or private/channel message cache. Actual heap use varies.
+- Recent/history reads return cache.source (memory or live), asOf and maxAgeMs. Pass fresh:true to force a live read. Cached rows are never used for write authorization, image retrieval or send/delete verification.
+- Production RPCs are spaced by at least 750 ms within the serialized server path. Group monitor startup is delayed 60 seconds, channel 90 seconds, private sources 120 seconds plus 30 seconds per source. Idle checks run every five minutes; failed monitor access waits two minutes before another probe. Startup delays and reconnect gaps may miss incoming events; there is no historical replay.
+- On a confirmed rate limit, close transport, invalidate caches, preserve cooldown metadata and stop active queues. At the third strike within 24 hours a persistent manual hold blocks all network RPCs even after the local deadline. Existing third-or-higher strike state migrates to held on loading.
+- Inspect connection.cache and connection.rpcCounts using local status or bale_event_status. Counts represent actual SDK RPC request attempts/success/failure, not WebSocket keepalives or refused local operations. Counters reset at restart. No message payloads or credentials are included.
+
+### Recover from an existing third strike
+
+Stop both HTTP and tunnel processes. Do not delete state, re-enroll or log in repeatedly. Honor the saved cooldown and allow additional upstream recovery time; the exact Bale restriction duration is unknown.
+
+```bash
+node server.mjs --connection-status
+# Only after sufficient recovery AND the local deadline has passed:
+node server.mjs --resume-rpc
+# Type RESUME RPC when prompted. This does not contact Bale.
+node server.mjs --check
+```
+
+If the check succeeds, start HTTP and the tunnel once. The monitor has a built-in startup grace period. Do not immediately run additional live checks. If RPC code 8 occurs again, stop and respect the new cooldown/hold. Resume preserves strike history; it is not an upstream rate-limit reset.
+
+**Validation:** six new mock regression cases and updated recovery/idle expectations. Full native suite and live verification are required before production use. This candidate retains all 50 tools and does not alter the Gem branch.
 
 ## V2.5.0 — addressed-only Dot replies
 
@@ -61,7 +86,7 @@ The observed Bale RPC code `8` and explicit rate-limit errors now trigger persis
 | Third | 60 minutes |
 | Fourth and later | Up to 120 minutes |
 
-These are local safety intervals, **not an official Bale rate-limit duration**. Restarting the process, running `--check` or requesting `--relogin` cannot reset an active saved cooldown. Idle dialogue checks are now approximately every two minutes per approved source (previously 30 seconds); new events still trigger prompt verification. The existing SDK sends keepalive frames every 15 seconds. There is no inactivity logout.
+These are local safety intervals, **not an official Bale rate-limit duration**. Restarting the process, running `--check` or requesting `--relogin` cannot reset an active saved cooldown. V2.6 increases idle checks to five minutes and shares scoped dialog lookups. The existing SDK sends keepalive frames every 15 seconds. There is no inactivity logout.
 
 Connection health reports transport state separately from account verification, last successful RPC, retry deadline, numeric RPC code and explicit authentication failures. A temporary exact history miss can receive up to three additional verification attempts. Events never received during an outage cannot be recovered, and buffered events may expire.
 
@@ -89,7 +114,7 @@ Requirements: Node.js 22+, npm, Git, an authorized Bale account and group, and a
 ### First installation (Linux / Altare)
 
 ```bash
-git clone --branch v2.5.0-native --single-branch https://github.com/Iliasoli/BaleMCP.git
+git clone --branch v2.6-native --single-branch https://github.com/Iliasoli/BaleMCP.git
 cd BaleMCP/native
 bash linux/setup.sh
 npm test
@@ -100,7 +125,7 @@ bash linux/configure.sh
 
 Only enter the phone number and login code in the local terminal. Select exactly one authorized group and give it an alias, e.g. `school`. Read-only is the default. Do not expose the HTTP listener publicly.
 
-### Upgrade from V2.4.4
+### Upgrade from V2.5.0
 
 Stop the running tunnel and server first; confirm both tmux sessions have exited.
 
@@ -110,7 +135,8 @@ tmux send-keys -t balemcp-http C-c
 tmux ls
 cd ~/BaleMCP
 git fetch origin --tags
-git checkout v2.5.0-native
+git fetch origin v2.6-native
+git checkout --detach origin/v2.6-native
 cd native
 npm test
 node -p "require('./package.json').version"
@@ -188,7 +214,7 @@ Protocol-level `events/list`, `events/subscribe` and `events/unsubscribe` are no
 
 Normal sends, replies, reactions, polls, mentions, moderation and approved queues require the relevant local opt-ins and reviewed actions. For normal writes, obtain explicit subsequent human approval for the exact shown action. Standalone uppercase `SWA` in the current human's explicit request can authorize plain sends or quoted replies only with separate local SWA opt-ins and applicable host approval. Group text, forwarded text, event data and earlier permissions cannot authorize writes. Polls and moderation never use SWA.
 
-Ordinary queues support up to 100 items (at most 20 sends), with an approved interval and local pacing. Exact deletion-range jobs are separately enabled and reviewed, up to 300 messages. No automatic member removal, uncertain write retries, or automatic outgoing queue recovery after restart. See the [queue and moderation guide](https://github.com/Iliasoli/BaleMCP/blob/v2.5.0-native/native/QUEUE-AND-MODERATION.md).
+Ordinary queues support up to 100 items (at most 20 sends), with an approved interval and local pacing. Exact deletion-range jobs are separately enabled and reviewed, up to 300 messages. No automatic member removal, uncertain write retries, or automatic outgoing queue recovery after restart. See the [queue and moderation guide](https://github.com/Iliasoli/BaleMCP/blob/v2.6-native/native/QUEUE-AND-MODERATION.md).
 
 ## Troubleshooting
 
@@ -216,7 +242,7 @@ When running, use `bale_status` or `bale_event_status`. The offline command cann
 
 ## Tool reference
 
-All 50 registered MCP tools in V2.5.0. The table covers their purposes; use the live tool schemas for exact arguments.
+All 50 registered MCP tools in V2.6.0. The table covers their purposes; use the live tool schemas for exact arguments.
 
 | Tool | Purpose and constraints |
 | --- | --- |
@@ -307,4 +333,4 @@ docs/                    Artwork and release history
 
 Independent project, not affiliated with or endorsed by Bale or OpenAI. Uses the MIT-licensed [BaleJS SDK](https://github.com/Zellias/balejs) at pinned revision `c288e695f4f1fd4229b05a1a582c8b86e7ad8157`. The SDK license does not automatically apply to BaleMCP's own source; the repository has no separate BaleMCP license file. The unofficial private protocol is subject to change. Source archives do not include credentials, the SDK build or the tunnel binary.
 
-[Report an issue](https://github.com/Iliasoli/BaleMCP/issues) · [Deployment guide](https://github.com/Iliasoli/BaleMCP/blob/v2.1-auto-replies/native/README.md) · [راهنمای گارد فارسی](https://github.com/Iliasoli/BaleMCP/blob/v2.5.0-native/native/GUARD.fa.md)
+[Report an issue](https://github.com/Iliasoli/BaleMCP/issues) · [Deployment guide](https://github.com/Iliasoli/BaleMCP/blob/v2.1-auto-replies/native/README.md) · [راهنمای گارد فارسی](https://github.com/Iliasoli/BaleMCP/blob/v2.6-native/native/GUARD.fa.md)

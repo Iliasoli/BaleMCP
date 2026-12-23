@@ -58,7 +58,7 @@ test("confirmed Bale RPC code 8 persists a conservative cooldown across process 
  const status=f.b.connectionStatus();
  assert.equal(status.lastFailure.kind,"rate_limit");assert.equal(status.lastFailure.rpcCode,8);
  assert.equal(status.reloginRequired,false);assert.equal(saved.until-1000000,900000);
- assert.equal(status.rateLimit.active,true);assert.equal(status.transportOpen,true);
+ assert.equal(status.rateLimit.active,true);assert.equal(status.transportOpen,false);
  const restored=fixture({rateLimit:saved});
  assert.equal(restored.b.canAttempt(),false);
  for(let i=0;i<100;i++)await assert.rejects(restored.b.group("school"),/BALE_RECONNECT_BACKOFF/);
@@ -75,7 +75,7 @@ test("repeated confirmed limits escalate even after a successful RPC",async()=>{
   f.fail(limited);await assert.rejects(f.b.group("school"),/BALE_RPC_FAILED_LOADDIALOGS/);
   const delay=Math.min(7200000,900000*2**i);
   assert.equal(saved.until-saved.lastAt,delay);assert.equal(saved.strikes,i+1);
-  f.advance(delay);f.fail(null);await f.b.group("school");
+  f.advance(delay);f.fail(null);if(i>=2){assert.equal(f.b.canAttempt(),false);await assert.rejects(f.b.group("school"),/BALE_RPC_MANUAL_HOLD/);f.b.resumeRateLimit();}await f.b.group("school");
  }
  assert.equal(f.b.connectionStatus().rateLimit.strikes,5);
  f.advance(86400000);f.fail(limited);await assert.rejects(f.b.group("school"),/BALE_RPC_FAILED_LOADDIALOGS/);

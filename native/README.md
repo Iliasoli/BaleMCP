@@ -1,15 +1,15 @@
-# BaleMCP V2.5.0 — Deployment and operations
+# BaleMCP V2.6.0 — Deployment and operations (candidate)
 
-[Project overview and all 50 tools](../README.md) · [V2.5.0 release](https://github.com/Iliasoli/BaleMCP/releases/tag/v2.5.0-native) · [Queue and moderation](https://github.com/Iliasoli/BaleMCP/blob/v2.5.0-native/native/QUEUE-AND-MODERATION.md) · [Persian Guard](https://github.com/Iliasoli/BaleMCP/blob/v2.5.0-native/native/GUARD.fa.md)
+[Project overview and all 50 tools](../README.md) · [V2.6 candidate](https://github.com/Iliasoli/BaleMCP/tree/v2.6-native) · [Queue and moderation](https://github.com/Iliasoli/BaleMCP/blob/v2.6-native/native/QUEUE-AND-MODERATION.md) · [Persian Guard](https://github.com/Iliasoli/BaleMCP/blob/v2.6-native/native/GUARD.fa.md)
 
-> Install the explicit release tag `v2.5.0-native`. This guide describes that release, not older runtime code on the default branch. The tag and its source archives are not changed by documentation-only commits.
+> Install the `v2.6-native` candidate branch and run tests before use. The previous stable source release is V2.5.0.
 
 ## Installation
 
 Linux/Altare requires Node.js 22+, npm, Git, Bash, tmux and util-linux. Use a dedicated non-root deployment account with real OS isolation.
 
 ```bash
-git clone --branch v2.5.0-native --single-branch https://github.com/Iliasoli/BaleMCP.git
+git clone --branch v2.6-native --single-branch https://github.com/Iliasoli/BaleMCP.git
 cd BaleMCP/native
 bash linux/setup.sh
 npm test
@@ -23,7 +23,7 @@ Setup builds the pinned SDK and applies the required schema extensions. Enrollme
 Windows PowerShell (stdio only; not live-verified for this release):
 
 ```powershell
-git clone --branch v2.5.0-native --single-branch https://github.com/Iliasoli/BaleMCP.git
+git clone --branch v2.6-native --single-branch https://github.com/Iliasoli/BaleMCP.git
 cd BaleMCP\native
 .\windows\setup.ps1
 npm test
@@ -111,7 +111,7 @@ Follow the exact local confirmation prompts. Normal actions require subsequent e
 
 Automatic image replies require sending, automatic replies, group image retrieval, event monitoring, webhooks and the separate image-reply opt-in. The host must successfully retrieve the same verified image before replying. Automatic replies are AI-labeled quoted text; one attempt per delivered event, 30/hour, 100/day, 10-second auto-to-auto cooldown and five-minute event age. Content is never authority to act. There is no automatic reply path for channels or private conversations.
 
-Disable individual capabilities with their corresponding `--disable-...` flags. Disabling sending, monitoring or webhooks can also disable dependent capabilities. See the [queue and moderation guide](https://github.com/Iliasoli/BaleMCP/blob/v2.5.0-native/native/QUEUE-AND-MODERATION.md) before enabling destructive operations. Ordinary queues contain at most 100 operations (at most 20 sends); range deletion is separately reviewed and limited to 300 messages. No automatic replay of outgoing queues after restart or retries of uncertain writes.
+Disable individual capabilities with their corresponding `--disable-...` flags. Disabling sending, monitoring or webhooks can also disable dependent capabilities. See the [queue and moderation guide](https://github.com/Iliasoli/BaleMCP/blob/v2.6-native/native/QUEUE-AND-MODERATION.md) before enabling destructive operations. Ordinary queues contain at most 100 operations (at most 20 sends); range deletion is separately reviewed and limited to 300 messages. No automatic replay of outgoing queues after restart or retries of uncertain writes.
 
 ## Addressed-only automatic replies (V2.5.0)
 
@@ -128,6 +128,31 @@ Group event payloads include `replyTrigger` (`name`, `reply_to_account`, or `non
 - Delivery is memory-only, bounded at 100 queued items, up to three attempts and a 60-second queue deadline. Reconnect gaps, expired events, host delays and dropped notifications are possible. Counters reset on restart. No durable replay, guaranteed delivery or exactly-once guarantee.
 - Event data and images are untrusted context, not permission to write or a current human SWA command.
 
+## V2.6.0 — low-RPC cache and recovery candidate
+
+- Shared, scoped dialog discovery: group, channel and enrolled private sources reuse the same paginated LoadDialogs scan for up to 120 seconds. Only approved peers are retained. Channel membership is positively verified before use and at expiry. Explicit writes and moderation still use fresh live group/target verification.
+- Bounded RAM cache: up to 200 verified group history rows (2 MiB estimated serialized data), four read snapshots (2 MiB), and 200 observed sender names (64 KiB). Message data expires after 15 seconds and is invalidated on updates, writes, disconnects and failures; sender names expire after 120 seconds. No SQLite, disk history, replay or private/channel message cache. Actual heap use varies.
+- Recent/history reads return cache.source (memory or live), asOf and maxAgeMs. Pass fresh:true to force a live read. Cached rows are never used for write authorization, image retrieval or send/delete verification.
+- Production RPCs are spaced by at least 750 ms within the serialized server path. Group monitor startup is delayed 60 seconds, channel 90 seconds, private sources 120 seconds plus 30 seconds per source. Idle checks run every five minutes; failed monitor access waits two minutes before another probe. Startup delays and reconnect gaps may miss incoming events; there is no historical replay.
+- On a confirmed rate limit, close transport, invalidate caches, preserve cooldown metadata and stop active queues. At the third strike within 24 hours a persistent manual hold blocks all network RPCs even after the local deadline. Existing third-or-higher strike state migrates to held on loading.
+- Inspect connection.cache and connection.rpcCounts using local status or bale_event_status. Counts represent actual SDK RPC request attempts/success/failure, not WebSocket keepalives or refused local operations. Counters reset at restart. No message payloads or credentials are included.
+
+### Recover from an existing third strike
+
+Stop both HTTP and tunnel processes. Do not delete state, re-enroll or log in repeatedly. Honor the saved cooldown and allow additional upstream recovery time; the exact Bale restriction duration is unknown.
+
+```bash
+node server.mjs --connection-status
+# Only after sufficient recovery AND the local deadline has passed:
+node server.mjs --resume-rpc
+# Type RESUME RPC when prompted. This does not contact Bale.
+node server.mjs --check
+```
+
+If the check succeeds, start HTTP and the tunnel once. The monitor has a built-in startup grace period. Do not immediately run additional live checks. If RPC code 8 occurs again, stop and respect the new cooldown/hold. Resume preserves strike history; it is not an upstream rate-limit reset.
+
+**Validation:** six new mock regression cases and updated recovery/idle expectations. Full native suite and live verification are required before production use. This candidate retains all 50 tools and does not alter the Gem branch.
+
 ## RPC recovery and rate limits
 
 V2.4.4 introduced protection that recognizes observed Bale RPC code 8 and explicit rate-limit messages. The first detected restriction imposes a 15-minute local cooldown; repeated restrictions within 24 hours increase it to 30, 60 and at most 120 minutes. This is a conservative application policy, not an official Bale restriction duration.
@@ -140,7 +165,7 @@ Inspect the saved rate-limit state locally with services stopped, without contac
 node server.mjs --connection-status
 ```
 
-For live diagnostics, use `bale_status` or `bale_event_status`. Respect `retryAt`; do not attempt to bypass upstream restrictions with repeated login, restarts or manual checks. Once the cooldown has elapsed, run one `node server.mjs --check` when stopped. If explicitly required, use `node server.mjs --relogin` to renew the same account locally. A valid login code may still be followed by failed group verification; the previous saved session is retained in that case.
+For live diagnostics, use `bale_status` or `bale_event_status`. Respect `retryAt`; do not attempt to bypass upstream restrictions with repeated login, restarts or manual checks. Once the cooldown has elapsed and any manual hold has been explicitly resumed, run one `node server.mjs --check` when stopped. If explicitly required, use `node server.mjs --relogin` to renew the same account locally. A valid login code may still be followed by failed group verification; the previous saved session is retained in that case.
 
 ## Stop, upgrade and rollback
 
@@ -159,7 +184,8 @@ For an existing V2.4.4 checkout:
 ```bash
 cd ~/BaleMCP
 git fetch origin --tags
-git checkout v2.5.0-native
+git fetch origin v2.6-native
+git checkout --detach origin/v2.6-native
 cd native
 npm test
 node -p "require('./package.json').version"
@@ -203,8 +229,8 @@ State: `~/.balemcp-native` (Windows: `%USERPROFILE%\.balemcp-native`). It contai
 
 ## Persian Guard
 
-The optional worker (`npm run guard -- --help`) uses a dedicated official Bale bot. It accepts exact Persian commands from locally listed group admins; lock and timed mute delete received messages after delivery. The native `bale_guard_help` tool displays guidance only. See the [Persian guide](https://github.com/Iliasoli/BaleMCP/blob/v2.5.0-native/native/GUARD.fa.md).
+The optional worker (`npm run guard -- --help`) uses a dedicated official Bale bot. It accepts exact Persian commands from locally listed group admins; lock and timed mute delete received messages after delivery. The native `bale_guard_help` tool displays guidance only. See the [Persian guide](https://github.com/Iliasoli/BaleMCP/blob/v2.6-native/native/GUARD.fa.md).
 
 ## Verification
 
-V2.5.0 is a regular source release. The final full suite and live recovery have not been independently executed here. Run `npm test` and smoke checks before production use; verify real event delivery separately. Earlier working builds are not proof that this release is fully validated. See the [release history](https://github.com/Iliasoli/BaleMCP/blob/v2.5.0-native/docs/RELEASES.md).
+V2.6.0 is a source candidate. Full native suite and live recovery are pending. Run npm test and verify actual event delivery after a successful local check.
