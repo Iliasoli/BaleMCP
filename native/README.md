@@ -1,4 +1,4 @@
-# BaleMCP V2.6.3 — Deployment and operations (candidate)
+# BaleMCP V2.6.4 — Deployment and operations (candidate)
 
 [Project overview and tool merger table](../README.md) · [V2.6 candidate](https://github.com/Iliasoli/BaleMCP/tree/v2.6-native) · [Queue and moderation](https://github.com/Iliasoli/BaleMCP/blob/v2.6-native/native/QUEUE-AND-MODERATION.md) · [Persian Guard](https://github.com/Iliasoli/BaleMCP/blob/v2.6-native/native/GUARD.fa.md)
 
@@ -236,3 +236,14 @@ The optional worker (`npm run guard -- --help`) uses a dedicated official Bale b
 ## Verification
 
 V2.6.0 is a source candidate. Full native suite and live recovery are pending. Run npm test and verify actual event delivery after a successful local check.
+
+## V2.6.4 — latency diagnostics
+
+Use `bale_status` with `{"mode":"events"}` (legacy `bale_event_status`) or local `node http-smoke.mjs`. No new advertised tool, extra RPC or test message is needed. The report retains at most 100 events and 200 recent spans per category in RAM for up to 15 minutes; the latest 10 events, 20 tool spans, 30 RPC spans and 10 background-job spans are returned along with recent-window sample counts and p50/p95/max. Restart resets all latency measurements.
+
+- Event timeline: source timestamp, native arrival, group access, verification attempts and retry deadlines, reply trigger, webhook queue/access/post attempts/status and outcome.
+- Host gap: webhook HTTP acknowledgement to first observed image or reply tool, and image tool completion to reply tool entry. These are **unobserved host-side intervals**, not measured Dot reasoning time. They may include scheduling, model work, approvals, network and host tool selection. Webhook HTTP acceptance is not evidence that the task ran. A negative source/host clock interval is not a valid latency.
+- Native/tool timeline: serial executor wait, reply group/target/authorization stages, send and bounded history verification; RPC FIFO wait, connection/pacing before wire start and actual SDK request duration. Report includes all observed tool and RPC spans, with no request arguments, message content, tokens, callback URLs, hidden reasoning, or images.
+- Background job timings show contention from monitor and outgoing queue work. Multiple subscriptions and image calls can overlap; event-level outcome and first acknowledgement are aggregate observations, not proof of a specific Dot invocation. No client device receipt or display time is observable. No changes to pacing, retry rules, host permissions or existing rate limits.
+
+For a real addressed message, inspect the event's `analysis.phasesMs`, `largestObservedPhase` and state, followed by `diagnostics.recentTools` and `recentRpcs`. A largest observed phase is a lead, not causal proof. When there is no reply call, check trigger and webhook outcome rather than assuming slow thinking. Use the existing host task's execution history if available to investigate the unobserved interval.

@@ -23,7 +23,7 @@ export class EventMonitor{
    if(date<this.started||date<now-TTL||date>now+60000)return;
    this.prune();if(this.seen.has(ref)||this.pending.has(ref))return;
    if(this.pending.size>=MAX){this.dropped++;return;}
-   this.pending.set(ref,now);this.trace?.receive(this.eventId(ref),date);
+   this.pending.set(ref,now);this.trace?.receive(this.eventId(ref),date,this.policy.privateOnly?"private":this.policy.channelOnly?"channel":"group");
   }catch{}
  }
  eventId(ref){return "evt_"+this.hash(JSON.stringify(this.policy.privateOnly?["private",this.policy.groupId,ref]:[this.policy.groupId,ref]));}
@@ -33,8 +33,10 @@ export class EventMonitor{
   // Only process references observed on the native update stream. No historical replay.
   const due=[...this.pending.keys()].filter(ref=>(this.retries.get(ref)?.nextAt??0)<=this.now());
   if(!due.length&&(backend.ready||!this.connectWhenIdle))return;
+  for(const ref of due.slice(0,5))this.trace?.eventStage?.(this.eventId(ref),"accessStartedAt");
   let g;try{g=await backend.group(this.policy.alias);requireThat(g.id===this.policy.groupId,"GROUP_NOT_APPROVED");this.lastCheck=this.now();}
   catch{this.errors++;this.nextAccessAt=this.now()+120000;return;}
+  for(const ref of due.slice(0,5))this.trace?.eventStage?.(this.eventId(ref),"accessFinishedAt");
   if(!this.pending.size)return;
   // Bounded per tick; no unbounded task queue or automatic writes.
   const refs=due.slice(0,5);
@@ -43,28 +45,29 @@ export class EventMonitor{
    const receivedAt=this.pending.get(ref),previous=this.retries.get(ref)?.attempts??0;
    this.pending.delete(ref);this.retries.delete(ref);
    try{
-    this.trace?.mark(this.eventId(ref),"verifyStartedAt");
+    this.trace?.mark(this.eventId(ref),"verifyStartedAt");this.trace?.verificationStart?.(this.eventId(ref));
     const t=await backend.target(g,ref),row=t.row;
-    if(refOf(row)!==ref||(!this.policy.channelOnly&&id(row.sender_uid)===this.policy.owner)||(this.policy.privateOnly&&id(row.sender_uid)!==this.policy.groupId)){this.trace?.verificationOutcome?.(this.eventId(ref),"source_mismatch");continue;}
+    if(refOf(row)!==ref||(!this.policy.channelOnly&&id(row.sender_uid)===this.policy.owner)||(this.policy.privateOnly&&id(row.sender_uid)!==this.policy.groupId)){this.trace?.verificationOutcome?.(this.eventId(ref),"source_mismatch");this.trace?.verificationEnd?.(this.eventId(ref),"source_mismatch");continue;}
     const value=row.message?.text_message?.text;
     const inspection=this.policy.eventImages===true&&!this.policy.privateOnly?inspectImage(row,{channelId:this.policy.channelOnly?this.policy.groupId:null}):{reason:"images_disabled",descriptor:null};
     const photo=inspection.descriptor;
     if(row.message?.document_message)this.trace?.imageOutcome?.(this.eventId(ref),inspection.reason);
     const channelContent=this.policy.channelOnly||this.policy.privateOnly?contentMetadata(row):null;
-    if(!photo&&!channelContent&&(typeof value!=="string"||!value.trim())){this.trace?.verificationOutcome?.(this.eventId(ref),"unsupported_or_ineligible_content");continue;}
+    if(!photo&&!channelContent&&(typeof value!=="string"||!value.trim())){this.trace?.verificationOutcome?.(this.eventId(ref),"unsupported_or_ineligible_content");this.trace?.verificationEnd?.(this.eventId(ref),"unsupported_or_ineligible_content");continue;}
     const trigger=channelContent?null:(await resolveReplyTrigger(row,this.policy,ref=>backend.target(g,ref,false))).trigger;
     if(!this.active)break;
     const event={eventId:this.eventId(ref),name:eventDefinition.name,timestamp:new Date(parseRef(ref).date).toISOString(),data:{alias:this.policy.alias,messageRef:ref,senderName:this.policy.channelOnly||this.policy.privateOnly?null:t.names.get(String(row.sender_uid))??null,text:photo?photo.caption:channelContent?(typeof value==="string"?value:channelContent.caption??channelContent.preview??channelContent.question??"").slice(0,2000):value.slice(0,2000),...(channelContent?{sourceKind:this.policy.privateOnly?"private":"channel",contentKind:channelContent.kind}:{}),...(photo?{image:photo.meta}:{}),...(trigger!==null?{replyTrigger:trigger}:{})},cursor:null};
     if(photo)Object.defineProperty(event,"imageDigest",{value:photo.digest,enumerable:false});
     this.seen.set(ref,this.now());while(this.seen.size>1000)this.seen.delete(this.seen.keys().next().value);
     this.events.push(event);if(this.events.length>MAX){this.events.shift();this.dropped++;}
-    this.verified++;this.trace?.mark(event.eventId,"verifiedAt");this.trace?.verificationOutcome?.(event.eventId,"verified");
+    this.verified++;this.trace?.mark(event.eventId,"verifiedAt");this.trace?.verificationOutcome?.(event.eventId,"verified");this.trace?.verificationEnd?.(event.eventId,"verified");this.trace?.eventStage?.(event.eventId,"replyTrigger",trigger);
     if(this.onEvent)this.onEvent(event);
    }catch(e){
     this.trace?.verificationOutcome?.(this.eventId(ref),e?.code==="MESSAGE_NOT_FOUND_IN_GROUP"?"history_message_not_found":"verification_error");this.errors++;
     const retryable=/^(?:MESSAGE_NOT_FOUND_IN_GROUP|BALE_RPC_FAILED_LOADHISTORY|BALE_CONNECTION_FAILED|BALE_RECONNECT_BACKOFF|BALE_LOCAL_RPC_BUDGET|BALE_LOCAL_RPC_BUSY)$/.test(e?.code??"");
     if(retryable&&previous<3&&receivedAt>=this.now()-TTL&&this.active){this.pending.set(ref,receivedAt);this.retries.set(ref,{attempts:previous+1,nextAt:this.now()+1000*2**previous});}
     else this.dropped++;
+    this.trace?.verificationEnd?.(this.eventId(ref),e?.code??"verification_error",this.retries.get(ref)?.nextAt??null);
    }
   }
  }

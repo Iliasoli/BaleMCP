@@ -21,3 +21,28 @@ test("retry timing and early tool arrival are represented without invented delay
  now=5100;t.webhookStart("e");now=5200;const a=t.beginReply("e");now=5300;t.webhookEnd("e",200);t.finish(a,"private arbitrary message");
  const r=t.status().events[0];assert.equal(r.webhookAttempts,2);assert.equal(r.durationsMs.firstPostToAck,4300);assert.equal(r.replies[0].durationsMs.webhookAckToTool,-100);assert.equal(r.replies[0].outcome,"not_verified");
 });
+
+test("diagnostics separate image tools, host gaps, server queue and native wire time",()=>{
+ let now=1000;const t=new LatencyTrace(()=>now),id="evt_test";t.receive(id,900,"group");
+ now=1100;t.verificationStart(id);now=1200;t.verificationEnd(id,"verified");t.mark(id,"verifiedAt");t.eventStage(id,"replyTrigger","name");
+ now=1300;t.webhookStart(id);now=1400;t.webhookEnd(id,200);
+ now=2400;const image=t.callStart("bale_read_event_image",id);now=2500;t.span(image,"startedAt");now=3000;t.spanEnd(image,"ok");
+ now=6000;const reply=t.beginReply(id);now=6500;t.stage(reply,"startedAt");
+ const rpc=t.rpcStart("LoadHistory");now=6600;t.span(rpc,"startedAt");now=7300;t.span(rpc,"wireStartedAt");now=7500;t.span(rpc,"wireFinishedAt");t.spanEnd(rpc,"ok");
+ t.stage(reply,"sendStartedAt");now=8000;t.stage(reply,"sendFinishedAt");t.finish(reply,"sent_verified");
+ const x=t.status(),r=x.events[0];assert.equal(r.analysis.phasesMs.hostUnobservedGap,1000);assert.equal(r.analysis.phasesMs.imageTool,600);assert.equal(r.analysis.phasesMs.afterImageUnobservedGap,3000);assert.equal(r.analysis.phasesMs.replyServerQueue,500);assert.equal(r.analysis.hostGapIsNotThinkingTime,true);
+ assert.equal(x.diagnostics.rpcs.LoadHistory.wire.p95Ms,200);assert.equal(x.diagnostics.rpcs.LoadHistory.connectionAndPacing.p50Ms,700);
+ assert.equal(x.diagnostics.tools.bale_read_event_image.queue.p50Ms,100);assert.equal(r.analysis.largestObservedPhase,"afterImageUnobservedGap");
+});
+test("no-reply, failed webhook, and early arrival do not invent model timing",()=>{
+ let now=1000;const t=new LatencyTrace(()=>now);
+ t.receive("a",1200);t.eventStage("a","replyTrigger","none");assert.equal(t.status().events[0].analysis.state,"not_addressed");assert.equal(t.status().events[0].analysis.phasesMs.nativeArrival,null);
+ t.receive("b",now);t.webhookStart("b");now=2000;t.webhookEnd("b",503);t.eventStage("b","webhookOutcome","retry_scheduled");assert.equal(t.status().events[0].analysis.state,"retry_scheduled");
+ now=3000;t.webhookStart("b");const reply=t.beginReply("b");now=3100;t.webhookEnd("b",200);t.finish(reply,"EVENT_NOT_DELIVERED");const x=t.status().events[0];assert.equal(x.analysis.phasesMs.hostUnobservedGap,null);assert.equal(x.analysis.state,"EVENT_NOT_DELIVERED");
+});
+test("span retention is bounded, no arguments or payloads are retained",()=>{
+ let now=1000;const t=new LatencyTrace(()=>now);for(let i=0;i<205;i++){const a=t.rpcStart("LoadHistory");t.span(a,"startedAt");now++;t.spanEnd(a,"ok");}
+ assert.equal(t.rpcs.length,200);assert.equal(t.status().diagnostics.rpcs.LoadHistory.count,200);
+ const a=t.callStart("unknown_tool");t.spanEnd(a,"a private sentence with spaces");assert.equal(a.outcome,"unknown");
+ assert.equal(t.status().diagnostics.recentTools[0].outcome,"unknown");now+=900001;assert.equal(t.status().diagnostics.recentRpcs.length,0);
+});

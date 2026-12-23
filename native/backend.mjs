@@ -11,7 +11,7 @@ const messaging="bale.messaging.v2.Messaging", abacus="bale.abacus.v1.Abacus";
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function timeout(p,ms){let timer;try{return await Promise.race([p,new Promise((_,rej)=>{timer=setTimeout(()=>rej(new SafeError("CONNECTION_TIMEOUT")),ms);})]);}finally{clearTimeout(timer);}}
 export class Backend{
- constructor(session,policy,WebSocketConnection,{now=Date.now,rateLimit=null,persistRateLimit=()=>{},rpcGapMs=0,rpcWindowLimit=0,rpcSleep=sleep}={}){this.rateLimit=loadRateLimit(rateLimit);this.persistRateLimit=persistRateLimit;this.session=session;this.policy=policy;this.WS=WebSocketConnection;this.ws=null;this.ready=false;this.verified=false;this.now=now;this.failures=0;this.nextAttemptAt=0;this.lastFailure=null;this.lastSuccessAt=null;this.reloginRequired=false;this.opening=null;this.dialogScan=null;this.channelVerifiedUntil=0;this.cacheEpoch=0;this.messageCache=new BoundedCache({now,maxEntries:200});this.historyCache=new BoundedCache({now,maxEntries:4});this.rpcCounts=Object.create(null);this.dialogCacheHits=0;this.dialogCacheMisses=0;this.rpcGapMs=rpcGapMs;this.limiter=new RpcLimiter({now,gapMs:rpcGapMs,maxRequests:rpcWindowLimit,sleep:rpcSleep});this.nameCache=new BoundedCache({now,ttl:DIALOG_TTL_MS,maxEntries:200,maxBytes:65536});}
+ constructor(session,policy,WebSocketConnection,{now=Date.now,rateLimit=null,persistRateLimit=()=>{},rpcGapMs=0,rpcWindowLimit=0,rpcSleep=sleep,trace=null}={}){this.trace=trace;this.rateLimit=loadRateLimit(rateLimit);this.persistRateLimit=persistRateLimit;this.session=session;this.policy=policy;this.WS=WebSocketConnection;this.ws=null;this.ready=false;this.verified=false;this.now=now;this.failures=0;this.nextAttemptAt=0;this.lastFailure=null;this.lastSuccessAt=null;this.reloginRequired=false;this.opening=null;this.dialogScan=null;this.channelVerifiedUntil=0;this.cacheEpoch=0;this.messageCache=new BoundedCache({now,maxEntries:200});this.historyCache=new BoundedCache({now,maxEntries:4});this.rpcCounts=Object.create(null);this.dialogCacheHits=0;this.dialogCacheMisses=0;this.rpcGapMs=rpcGapMs;this.limiter=new RpcLimiter({now,gapMs:rpcGapMs,maxRequests:rpcWindowLimit,sleep:rpcSleep});this.nameCache=new BoundedCache({now,ttl:DIALOG_TTL_MS,maxEntries:200,maxBytes:65536});}
  connectionStatus(){return {transportOpen:this.ready,accountVerified:this.ready&&this.verified,lastSuccessfulRpcAt:this.lastSuccessAt===null?null:new Date(this.lastSuccessAt).toISOString(),consecutiveFailures:this.failures,lastFailure:this.lastFailure,reloginRequired:this.reloginRequired,retryAt:this.retryDeadline()>this.now()?new Date(this.retryDeadline()).toISOString():null,rateLimit:rateLimitStatus(this.rateLimit,this.now()),cache:{storage:"memory_only",dialogTtlMs:DIALOG_TTL_MS,dialogHits:this.dialogCacheHits,dialogMisses:this.dialogCacheMisses,groupRows:this.messageCache.status(),historySnapshots:this.historyCache.status(),senderNames:this.nameCache.status()},rpcGapMs:this.rpcGapMs,rpcLimiter:this.limiter.status(),rpcCounts:structuredClone(this.rpcCounts)};}
  retryDeadline(){return Math.max(this.nextAttemptAt,this.rateLimit?.until??0);}
  canAttempt(){return !this.reloginRequired&&!this.rateLimit?.manualHold&&this.now()>=this.retryDeadline()&&this.limiter.retryAt()<=this.now();}
@@ -67,22 +67,23 @@ export class Backend{
  }
  async close(){this.invalidateCaches();const ws=this.ws;this.ws=null;this.ready=false;this.verified=false;if(ws)await timeout(ws.stop(),1500).catch(()=>{});}
  rpc(service,method,request,response,payload){
-  return this.limiter.run(()=>this.rpcOnce(service,method,request,response,payload),code=>new SafeError(code));
+  const span=this.trace?.rpcStart(method);
+  return this.limiter.run(()=>{this.trace?.span(span,"startedAt");return this.rpcOnce(service,method,request,response,payload,span);},code=>new SafeError(code)).then(result=>{this.trace?.spanEnd(span,"ok");return result;},e=>{this.trace?.spanEnd(span,e?.code??"rpc_error");throw e;});
  }
- async rpcOnce(service,method,request,response,payload){
+ async rpcOnce(service,method,request,response,payload,span=null){
   this.checkConnection();this.limiter.check(code=>new SafeError(code));
   await this.open();const ws=this.ws;
   await this.limiter.beforeAttempt(()=>this.checkConnection(),code=>new SafeError(code));
   requireThat(this.ws===ws&&this.ready,"BALE_CONNECTION_FAILED");this.limiter.markAttempt();
   if(!/^(?:Load|Get)/.test(method))this.invalidateCaches();
-  this.countRpc(method,"attempted");
+  this.countRpc(method,"attempted");this.trace?.span(span,"wireStartedAt");
   try{
    const result=await ws.request(service,method,"request."+request,payload,"response."+response);
-   requireThat(this.ws===ws&&this.ready,"BALE_CONNECTION_FAILED");
+   this.trace?.span(span,"wireFinishedAt");requireThat(this.ws===ws&&this.ready,"BALE_CONNECTION_FAILED");
    this.countRpc(method,"succeeded");this.lastSuccessAt=this.now();this.failures=0;this.nextAttemptAt=0;this.lastFailure=null;
    return result;
   }catch(e){
-   this.countRpc(method,"failed");const kind=this.failureKind(e);
+   this.trace?.span(span,"wireFinishedAt");this.countRpc(method,"failed");const kind=this.failureKind(e);
    // A rejected application RPC is not proof that the socket is dead.
    // Preserve it for ordinary RPC rejection; close on rate-limit/auth/transport failures.
    if(!(kind==="rate_limit"&&this.rateLimit?.until>this.now())&&(this.ready||this.nextAttemptAt<=this.now()||kind==="authentication"||kind==="rate_limit"))this.recordFailure(kind,method,e);

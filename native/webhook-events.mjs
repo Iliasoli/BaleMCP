@@ -79,7 +79,7 @@ export class WebhookEvents{
   for(const x of subscriptions.slice(0,MAX)){try{if(x.principal!==principal||!approvedAliases(policy).includes(x.alias)||x.expires<=now()||!policy.eventCallbackHost)continue;callbackUrl(x.url,policy.eventCallbackHost);keyOf(x.secret);if(x.previousSecret)keyOf(x.previousSecret);if(!/^sub_[a-f0-9]{64}$/.test(x.id)||!Number.isFinite(x.expires)||!Number.isFinite(x.verifiedAt)||!Number.isFinite(x.createdAt))continue;this.subs.set(x.id,x);}catch{}}
  }
  save(){this.persist([...this.subs.values()]);}
- prune(){const now=this.now();let changed=false;for(const [k,v] of this.subs){if(v.expires<=now){this.subs.delete(k);changed=true;}else if(v.previousSecret&&v.previousUntil<=now){delete v.previousSecret;delete v.previousUntil;changed=true;}}if(changed)this.save();this.queue=this.queue.filter(q=>this.subs.has(q.id)&&q.deadline>now);for(const [k,v] of this.deliveredKeys)if(!this.subs.has(v.id)||v.at<now-300000)this.deliveredKeys.delete(k);}
+ prune(){const now=this.now();let changed=false;for(const [k,v] of this.subs){if(v.expires<=now){this.subs.delete(k);changed=true;}else if(v.previousSecret&&v.previousUntil<=now){delete v.previousSecret;delete v.previousUntil;changed=true;}}if(changed)this.save();this.queue=this.queue.filter(q=>{const keep=this.subs.has(q.id)&&q.deadline>now;if(!keep)this.trace?.eventStage?.(q.event.eventId,"webhookOutcome","expired_or_unsubscribed");return keep;});for(const [k,v] of this.deliveredKeys)if(!this.subs.has(v.id)||v.at<now-300000)this.deliveredKeys.delete(k);}
  list(){return {events:this.policy.eventMonitor?[{...eventDefinition,inputSchema:{...eventDefinition.inputSchema,properties:{alias:{type:"string",enum:approvedAliases(this.policy)}}}}]:[]};}
  identity(p,subscribe){
   if(!exact(p,subscribe?["name","arguments","delivery","cursor","ttlMs"]:["name","arguments","delivery"])||p.name!==eventDefinition.name||!exact(p.arguments,["alias"])||!approvedAliases(this.policy).includes(p.arguments.alias)||!exact(p.delivery,subscribe?["mode","url","secret"]:["mode","url"])||p.delivery.mode!=="webhook")throw invalid();
@@ -118,13 +118,16 @@ export class WebhookEvents{
  unsubscribe(p){const {id}=this.identity(p,false);this.subs.delete(id);this.queue=this.queue.filter(x=>x.id!==id);this.save();return {};}
  enqueue(event){
   this.prune();if(event.name!==eventDefinition.name||!approvedAliases(this.policy).includes(event.data.alias))return;
+  let matched=false;
   for(const sub of this.subs.values()){
    if(sub.alias!==event.data.alias)continue;
    if(Date.parse(event.timestamp)<sub.createdAt)continue;
-   if(this.queue.length>=QUEUE){this.dropped++;continue;}
+   matched=true;
+   if(this.queue.length>=QUEUE){this.dropped++;this.trace?.eventStage?.(event.eventId,"webhookOutcome","queue_full");continue;}
    if(this.queue.some(q=>q.id===sub.id&&q.event.eventId===event.eventId))continue;
-   this.queue.push({id:sub.id,event,attempt:0,next:this.now(),deadline:Math.min(sub.expires,this.now()+60000)});this.trace?.mark(event.eventId,"webhookQueuedAt");
+   this.queue.push({id:sub.id,event,attempt:0,next:this.now(),deadline:Math.min(sub.expires,this.now()+60000)});this.trace?.mark(event.eventId,"webhookQueuedAt");this.trace?.eventStage?.(event.eventId,"webhookOutcome","queued");
   }
+  if(!matched)this.trace?.eventStage?.(event.eventId,"webhookOutcome","no_eligible_subscription");
  }
  async tick(checkAccess){
   this.prune();const index=this.queue.findIndex(q=>q.next<=this.now());if(index<0)return;
@@ -132,15 +135,16 @@ export class WebhookEvents{
   if(!sub){this.queue.splice(index,1);return;}
   // Recheck the enrolled group before every delivery, including retries.
   this.trace?.mark(q.event.eventId,"webhookAccessStartedAt");
-  try{await checkAccess(sub.alias);}catch(e){if(/^(?:BALE_RECONNECT_BACKOFF|BALE_CONNECTION_FAILED|BALE_RPC_FAILED_LOADDIALOGS|BALE_RPC_FAILED_GETFULLGROUP|BALE_LOCAL_RPC_BUDGET|BALE_LOCAL_RPC_BUSY)$/.test(e?.code??"")){this.lastError="temporary_access_check_failure";q.next=this.now()+5000;return;}this.lastError="group_access_unverified";this.queue.splice(index,1);this.dropped++;return;}
-  if(sub.expires<=this.now()){this.queue.splice(index,1);return;}
+  try{await checkAccess(sub.alias);}catch(e){if(/^(?:BALE_RECONNECT_BACKOFF|BALE_CONNECTION_FAILED|BALE_RPC_FAILED_LOADDIALOGS|BALE_RPC_FAILED_GETFULLGROUP|BALE_LOCAL_RPC_BUDGET|BALE_LOCAL_RPC_BUSY)$/.test(e?.code??"")){this.lastError="temporary_access_check_failure";this.trace?.eventStage?.(q.event.eventId,"webhookOutcome","temporary_access_check_failure");q.next=this.now()+5000;return;}this.lastError="group_access_unverified";this.trace?.eventStage?.(q.event.eventId,"webhookOutcome","group_access_unverified");this.queue.splice(index,1);this.dropped++;return;}
+  this.trace?.eventStage?.(q.event.eventId,"webhookAccessFinishedAt");
+  if(sub.expires<=this.now()){this.queue.splice(index,1);this.trace?.eventStage?.(q.event.eventId,"webhookOutcome","subscription_expired");return;}
   const body=JSON.stringify(q.event);let status=0;this.trace?.webhookStart(q.event.eventId);
   try{const response=await this.post(sub.url,signedHeaders(sub,q.event.eventId,body,this.now()),body,this.policy.eventCallbackHost);status=response.status;}catch(e){this.lastError=e instanceof EventError?e.reason:"network_error";}
   this.trace?.webhookEnd(q.event.eventId,status);
-  if(status>=200&&status<300){this.queue.splice(index,1);this.delivered++;this.lastError=null;this.deliveredKeys.set(sub.id+":"+q.event.eventId,{id:sub.id,eventId:q.event.eventId,at:this.now()});while(this.deliveredKeys.size>1000)this.deliveredKeys.delete(this.deliveredKeys.keys().next().value);return;}
-  if(status===410){this.subs.delete(sub.id);this.queue=this.queue.filter(x=>x.id!==sub.id);this.save();this.failed++;this.lastError="callback_gone";return;}
-  q.attempt++;if((status===0||status===429||status>=500)&&q.attempt<3){q.next=this.now()+2000*2**q.attempt;return;}
-  this.queue.splice(index,1);this.failed++;this.lastError=status?"http_"+status:this.lastError;
+  if(status>=200&&status<300){this.trace?.eventStage?.(q.event.eventId,"webhookOutcome","accepted");this.queue.splice(index,1);this.delivered++;this.lastError=null;this.deliveredKeys.set(sub.id+":"+q.event.eventId,{id:sub.id,eventId:q.event.eventId,at:this.now()});while(this.deliveredKeys.size>1000)this.deliveredKeys.delete(this.deliveredKeys.keys().next().value);return;}
+  if(status===410){this.trace?.eventStage?.(q.event.eventId,"webhookOutcome","callback_gone");this.subs.delete(sub.id);this.queue=this.queue.filter(x=>x.id!==sub.id);this.save();this.failed++;this.lastError="callback_gone";return;}
+  q.attempt++;if((status===0||status===429||status>=500)&&q.attempt<3){this.trace?.eventStage?.(q.event.eventId,"webhookOutcome","retry_scheduled");q.next=this.now()+2000*2**q.attempt;return;}
+  this.trace?.eventStage?.(q.event.eventId,"webhookOutcome","delivery_failed");this.queue.splice(index,1);this.failed++;this.lastError=status?"http_"+status:this.lastError;
  }
  subscriptionCount(alias){this.prune();return [...this.subs.values()].filter(s=>s.alias===alias).length;}
  status(){this.prune();return {eventAliases:approvedAliases(this.policy),subscriptionsByAlias:Object.fromEntries(approvedAliases(this.policy).map(alias=>[alias,this.subscriptionCount(alias)])),subscriptions:this.subs.size,queued:this.queue.length,delivered:this.delivered,failed:this.failed,dropped:this.dropped,lastError:this.lastError,callbackHostConfigured:!!this.policy.eventCallbackHost,subscriptionAttempts:this.subscriptionAttempts,lastSubscription:this.lastSubscription};}
