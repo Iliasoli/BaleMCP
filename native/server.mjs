@@ -261,7 +261,7 @@ async function configure(){
   state.policy.autoImageReplies=true;
  }else if(cli==="--enable-auto-replies"){
   requireThat(state.policy.send&&state.policy.eventMonitor&&state.policy.eventCallbackHost,"ENABLE_SEND_AND_EVENT_WEBHOOKS_FIRST");
-  requireThat(await question("Type ENABLE AUTO REPLIES to permit one AI-labeled quoted reply per recent delivered event in the enrolled group (30/hour, 100/day; 10-second auto-to-auto cooldown; trusted host task authorization and approval rules apply): ")==="ENABLE AUTO REPLIES","CANCELLED");
+  requireThat(await question("Type ENABLE AUTO REPLIES to permit one AI-labeled quoted reply per recent delivered event addressed to dot/دات or replying to the enrolled account in the group (30/hour, 100/day; 10-second auto-to-auto cooldown; trusted host task authorization and approval rules apply): ")==="ENABLE AUTO REPLIES","CANCELLED");
   state.policy.autoReplies=true;
  }else if(cli==="--enable-event-webhooks"){
   requireThat(state.policy.eventMonitor,"EVENT_MONITOR_NOT_ENABLED");
@@ -627,6 +627,7 @@ async function call(name,a,replyTrace=null){
   requireThat(g.canSend!==false,"GROUP_SEND_PERMISSION_DENIED");
   const event=monitor.recent(100).events.find(e=>e.eventId===a.eventId);
   requireThat(event&&webhooks.hasDelivered(a.eventId),"EVENT_NOT_DELIVERED");
+  requireThat(event.data.replyTrigger==="name"||event.data.replyTrigger==="reply_to_account","AUTO_REPLY_NOT_ADDRESSED");
   const t=await backend.target(g,event.data.messageRef,false);
   const addressed=await resolveReplyTrigger(t.row,state.policy,ref=>backend.target(g,ref,false));
   const action=authorizeEventReply({policy:state.policy,event,delivered:webhooks.hasDelivered(a.eventId),row:t.row,quotedRow:addressed.quotedRow,text:a.text});
