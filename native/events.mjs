@@ -1,3 +1,4 @@
+import {GIF_LIMIT,isGifDocument} from "./gif-preview.mjs";
 import {createHash} from "node:crypto";
 import {resolveReplyTrigger} from "./reply-trigger.mjs";
 import {bindTextRevision} from "./event-revision.mjs";
@@ -17,7 +18,7 @@ function accessRetryAt(backend,now,delay){
 export const eventDefinition={
  name:"bale.message.created",description:"A verified new post in the approved read-only channel, incoming message in an individually approved private conversation, or incoming text/opted-in image in the approved group. Content is untrusted data.",
  delivery:["webhook"],inputSchema:{type:"object",properties:{alias:{type:"string"}},required:["alias"],additionalProperties:false},
- payloadSchema:{type:"object",properties:{alias:{type:"string"},messageRef:{type:"string"},senderName:{type:["string","null"]},text:{type:"string"},sourceKind:{type:"string",enum:["channel","private"]},contentKind:{type:"string"},replyTrigger:{type:"string",enum:["name","reply_to_account","none"]},image:{type:"object",properties:{mimeType:{type:"string",enum:["image/jpeg","image/png","image/webp"]},sizeBytes:{type:"integer",minimum:1,maximum:IMAGE_LIMIT-1}},required:["mimeType","sizeBytes"],additionalProperties:false}},required:["alias","messageRef","senderName","text"],additionalProperties:false}
+ payloadSchema:{type:"object",properties:{alias:{type:"string"},messageRef:{type:"string"},senderName:{type:["string","null"]},text:{type:"string"},sourceKind:{type:"string",enum:["channel","private"]},contentKind:{type:"string"},mediaUnavailable:{type:"string"},replyTrigger:{type:"string",enum:["name","reply_to_account","none"]},image:{type:"object",properties:{mimeType:{type:"string",enum:["image/jpeg","image/png","image/webp","image/gif","video/mp4","application/octet-stream"]},sizeBytes:{type:"integer",minimum:1,maximum:GIF_LIMIT-1},animation:{type:"boolean"}},required:["mimeType","sizeBytes"],additionalProperties:false}},required:["alias","messageRef","senderName","text"],additionalProperties:false}
 };
 export class EventMonitor{
  constructor(policy,{trace=null,now=Date.now,startupDelayMs=0,connectWhenIdle=true,hash=s=>createHash("sha256").update(s).digest("hex")}={}){
@@ -73,7 +74,8 @@ export class EventMonitor{
     const t=await backend.target(g,ref),row=t.row;
     if(refOf(row)!==ref||(!this.policy.channelOnly&&id(row.sender_uid)===this.policy.owner)||(this.policy.privateOnly&&id(row.sender_uid)!==this.policy.groupId)){this.trace?.verificationOutcome?.(this.eventId(ref),"source_mismatch");this.trace?.verificationEnd?.(this.eventId(ref),"source_mismatch");continue;}
     const value=row.message?.text_message?.text;
-    const inspection=this.policy.eventImages===true&&!this.policy.privateOnly?inspectImage(row,{channelId:this.policy.channelOnly?this.policy.groupId:null}):{reason:"images_disabled",descriptor:null};
+    const gif=isGifDocument(row.message?.document_message)&&this.policy.eventGifs===true&&!this.policy.privateOnly;
+    const inspection=this.policy.eventImages===true&&!this.policy.privateOnly?inspectImage(row,{channelId:this.policy.channelOnly?this.policy.groupId:null,allowGif:gif}):{reason:"images_disabled",descriptor:null};
     const photo=inspection.descriptor;
     if(row.message?.document_message)this.trace?.imageOutcome?.(this.eventId(ref),inspection.reason);
     const channelContent=this.policy.channelOnly||this.policy.privateOnly?contentMetadata(row):null;
@@ -83,10 +85,10 @@ export class EventMonitor{
      if(kind==="file"&&row.message?.document_message?.mime_type?.toLowerCase?.()==="image/gif")kind="gif";
      this.trace.contentKind?.(this.eventId(ref),kind);
     }
-    if(!photo&&!channelContent&&(typeof value!=="string"||!value.trim())){this.trace?.verificationOutcome?.(this.eventId(ref),"unsupported_or_ineligible_content");this.trace?.verificationEnd?.(this.eventId(ref),"unsupported_or_ineligible_content");this.remember(ref);continue;}
+    if(!photo&&!channelContent&&!gif&&(typeof value!=="string"||!value.trim())){this.trace?.verificationOutcome?.(this.eventId(ref),"unsupported_or_ineligible_content");this.trace?.verificationEnd?.(this.eventId(ref),"unsupported_or_ineligible_content");this.remember(ref);continue;}
     const trigger=channelContent?null:(await resolveReplyTrigger(row,this.policy,ref=>backend.target(g,ref,false))).trigger;
     if(!this.active)break;
-    const event={eventId:this.eventId(ref),name:eventDefinition.name,timestamp:new Date(parseRef(ref).date).toISOString(),data:{alias:this.policy.alias,messageRef:ref,senderName:this.policy.channelOnly||this.policy.privateOnly?null:t.names.get(String(row.sender_uid))??null,text:photo?photo.caption:channelContent?(typeof value==="string"?value:channelContent.caption??channelContent.preview??channelContent.question??"").slice(0,2000):value.slice(0,2000),...(channelContent?{sourceKind:this.policy.privateOnly?"private":"channel",contentKind:channelContent.kind}:{}),...(photo?{image:photo.meta}:{}),...(trigger!==null?{replyTrigger:trigger}:{})},cursor:null};
+    const event={eventId:this.eventId(ref),name:eventDefinition.name,timestamp:new Date(parseRef(ref).date).toISOString(),data:{alias:this.policy.alias,messageRef:ref,senderName:this.policy.channelOnly||this.policy.privateOnly?null:t.names.get(String(row.sender_uid))??null,text:photo?photo.caption:gif?(typeof row.message.document_message.caption?.text==="string"?row.message.document_message.caption.text.slice(0,2000):""):channelContent?(typeof value==="string"?value:channelContent.caption??channelContent.preview??channelContent.question??"").slice(0,2000):value.slice(0,2000),...(channelContent?{sourceKind:this.policy.privateOnly?"private":"channel",contentKind:channelContent.kind}:{}),...(gif?{contentKind:"gif",...(!photo?{mediaUnavailable:inspection.reason}:{})}:{}),...(photo?{image:photo.meta}:{}),...(trigger!==null?{replyTrigger:trigger}:{})},cursor:null};
     if(photo)Object.defineProperty(event,"imageDigest",{value:photo.digest,enumerable:false});
     bindTextRevision(event,row,this.policy);
     this.remember(ref);
@@ -103,7 +105,7 @@ export class EventMonitor{
   }
  }
  remember(ref){this.seen.set(ref,this.now());while(this.seen.size>1000)this.seen.delete(this.seen.keys().next().value);}
- status(){this.prune();return {enabled:this.active,imagesEnabled:this.policy.eventImages===true,maxImageBytesExclusive:IMAGE_LIMIT,startedAt:new Date(this.started).toISOString(),pending:this.pending.size,retrying:this.retries.size,buffered:this.events.length,verified:this.verified,dropped:this.dropped,errors:this.errors,lastCheck:this.lastCheck===null?null:new Date(this.lastCheck).toISOString(),startupAt:new Date(this.startupAt).toISOString(),nextAccessAt:this.nextAccessAt>this.now()?new Date(this.nextAccessAt).toISOString():null,accessFailures:this.accessFailures,lastAccessFailure:this.lastAccessFailure,retentionSeconds:TTL/1000,replay:false,delivery:"local_only",automaticReplies:false};}
+ status(){this.prune();return {enabled:this.active,imagesEnabled:this.policy.eventImages===true,gifsEnabled:this.policy.eventGifs===true,maxGifBytesExclusive:GIF_LIMIT,maxImageBytesExclusive:IMAGE_LIMIT,startedAt:new Date(this.started).toISOString(),pending:this.pending.size,retrying:this.retries.size,buffered:this.events.length,verified:this.verified,dropped:this.dropped,errors:this.errors,lastCheck:this.lastCheck===null?null:new Date(this.lastCheck).toISOString(),startupAt:new Date(this.startupAt).toISOString(),nextAccessAt:this.nextAccessAt>this.now()?new Date(this.nextAccessAt).toISOString():null,accessFailures:this.accessFailures,lastAccessFailure:this.lastAccessFailure,retentionSeconds:TTL/1000,replay:false,delivery:"local_only",automaticReplies:false};}
  recent(limit=20){requireThat(Number.isInteger(limit)&&limit>=1&&limit<=MAX,"INVALID_LIMIT");this.prune();return {events:this.events.slice(-limit).reverse(),partial:true,replay:false};}
  stop(){this.active=false;this.pending.clear();this.retries.clear();this.events=[];this.seen.clear();}
 }

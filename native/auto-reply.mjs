@@ -7,13 +7,14 @@ export function authorizeEventReply({policy,event,delivered,row,quotedRow=null,t
  requireThat(event&&delivered===true&&event.name==="bale.message.created"&&event.data?.alias===policy.alias,"EVENT_NOT_DELIVERED");
  requireThat(event.data.sourceKind!=="channel","CHANNEL_READ_ONLY");
  requireThat(event.data.sourceKind!=="private","PRIVATE_CHAT_READ_ONLY");
- if(event.data.image)requireThat(policy.autoImageReplies===true&&policy.eventImages===true,"AUTO_REPLY_IMAGE_NOT_ENABLED");
+ if(event.data.contentKind==="gif"&&!event.data.image)requireThat(false,"GIF_PREVIEW_UNAVAILABLE");
+ if(event.data.image)requireThat(policy.autoImageReplies===true&&policy.eventImages===true&&(!event.data.image.animation||policy.eventGifs===true),"AUTO_REPLY_IMAGE_NOT_ENABLED");
  const ref=parseRef(event.data.messageRef),age=now-ref.date;
  requireThat(age>=0&&age<=AUTO_TTL,"EVENT_EXPIRED");
  requireThat(row&&refOf(row)===event.data.messageRef&&id(row.sender_uid)!==policy.owner,"EVENT_TARGET_MISMATCH");
  if(event.data.image){
   requireThat(event.imageDigest&&event.imageReadDigest===event.imageDigest,"AUTO_REPLY_IMAGE_NOT_READ");
-  const d=imageDescriptor(row);
+  const d=imageDescriptor(row,{allowGif:policy.eventGifs===true});
   requireThat(d&&d.digest===event.imageDigest&&d.caption===event.data.text&&d.meta.mimeType===event.data.image.mimeType&&d.meta.sizeBytes===event.data.image.sizeBytes,"EVENT_CONTENT_CHANGED");
  }else{
   const source=row.message?.text_message?.text;

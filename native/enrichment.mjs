@@ -1,3 +1,4 @@
+import {isGifDocument} from "./gif-preview.mjs";
 import {id,long,refOf,messageText,parseRef} from "./policy.mjs";
 import {pollMetadata} from "./poll.mjs";
 const namesFrom=(users,allowed)=>new Map((Array.isArray(users)?users:[]).filter(u=>allowed.has(String(u.id))&&typeof u.name==="string"&&u.name.trim()).map(u=>[String(u.id),u.name.slice(0,200)]));
@@ -31,7 +32,7 @@ export async function resolveObservedNames(rows,response,rpc,extra=[]){
 export function contentMetadata(row){
  const m=row.message??{},doc=m.document_message;
  if(typeof m.text_message?.text==="string")return {kind:"text"};
- if(doc){const ex=doc.ext??{};const kind=ex.document_ex_photo?"photo":ex.document_ex_video?"video":ex.document_ex_voice?"voice":ex.document_ex_audio?"audio":ex.document_ex_gif?"gif":"file";
+ if(doc){const ex=doc.ext??{};const kind=isGifDocument(doc)?"gif":ex.document_ex_photo?"photo":ex.document_ex_video?"video":ex.document_ex_voice?"voice":ex.document_ex_audio?"audio":ex.document_ex_gif?"gif":"file";
  return {kind,caption:typeof doc.caption?.text==="string"?doc.caption.text.slice(0,4000):null,fileName:typeof doc.name==="string"?doc.name.slice(0,200):null,mimeType:typeof doc.mime_type==="string"?doc.mime_type.slice(0,100):null,sizeBytes:Number.isSafeInteger(doc.file_size)&&doc.file_size>=0?doc.file_size:null};}
  if(m.sticker_message)return {kind:"sticker"};
  if(m.animated_sticker_message)return {kind:"animated_sticker"};
