@@ -168,17 +168,18 @@ export class Backend{
   requireThat(found&&found.peerType===1,"PRIVATE_DIALOG_UNVERIFIED");return found;}catch(e){this.invalidateCaches();throw e;}
  }
  peer(g){return {type:g.peerType===1?1:2,id:Number(g.id),access_hash:g.accessHash};}
- async page(g,before,limit,resolveNames=true){
+ async page(g,before,limit,resolveNames=true,onlyRef=null){
   const epoch=this.cacheEpoch;
   const r=await this.rpc(messaging,"LoadHistory","LoadHistory","LoadHistory",{peer:this.peer(g),date:before,load_mode:2,limit});
   requireThat(Array.isArray(r.history)||r.history===undefined,"UNEXPECTED_HISTORY");
   const rows=r.history??[];
   const scoped=g.id===this.policy.groupId&&g.peerType!==1;
-  const prior=scoped&&resolveNames?[...observedIds(rows)].flatMap(uid=>{const name=this.nameCache.get(uid);return name?[{id:Number(uid),name}]:[];}):[];
+  const nameRows=onlyRef===null?rows:rows.filter(row=>{try{return refOf(row)===onlyRef;}catch{return false;}});
+  const prior=scoped&&resolveNames?[...observedIds(nameRows)].flatMap(uid=>{const name=this.nameCache.get(uid);return name?[{id:Number(uid),name}]:[];}):[];
   const supplied=prior.length?{...r,users:[...prior,...(Array.isArray(r.users)?r.users:[])]}:r;
-  const names=resolveNames?await resolveObservedNames(rows,supplied,this.rpc.bind(this)):new Map();
+  const names=resolveNames?await resolveObservedNames(nameRows,supplied,this.rpc.bind(this)):new Map();
   if(scoped&&epoch===this.cacheEpoch&&this.canAttempt())for(const [uid,name] of names)if(!prior.some(p=>String(p.id)===uid&&p.name===name))this.nameCache.set(uid,name);
-  if(g.id===this.policy.groupId&&g.peerType!==1&&epoch===this.cacheEpoch&&this.canAttempt())for(const row of rows){try{const ref=refOf(row),sender=String(row.sender_uid);this.messageCache.set(ref,{row,names:new Map(names.has(sender)?[[sender,names.get(sender)]]:[]),namesResolved:resolveNames});}catch{}}
+  if(g.id===this.policy.groupId&&g.peerType!==1&&epoch===this.cacheEpoch&&this.canAttempt())for(const row of rows){try{const ref=refOf(row),sender=String(row.sender_uid);this.messageCache.set(ref,{row,names:new Map(names.has(sender)?[[sender,names.get(sender)]]:[]),namesResolved:resolveNames&&(onlyRef===null||ref===onlyRef)});}catch{}}
   return {rows,names};
  }
  async history(g,limit=50,before=Date.now()){
@@ -205,8 +206,8 @@ export class Backend{
   return {rows:selected,names,nextBefore,endReason,partial:true};
  }
  present(row,names){return {messageRef:refOf(row),date:new Date(timestamp(row.date)).toISOString(),senderId:observedIds([row]).values().next().value??null,senderName:names.get(String(row.sender_uid))??null,outgoing:String(row.sender_uid)===this.policy.owner,text:messageText(row),content:contentMetadata(row)};}
- async target(g,messageRef,resolveNames=true){
-  const r=parseRef(messageRef), batch=await this.page(g,r.date+1,40,resolveNames);
+ async target(g,messageRef,resolveNames=true,exactNames=false){
+  const r=parseRef(messageRef), batch=await this.page(g,r.date+1,40,resolveNames,exactNames?r.rid+"|"+r.date:null);
   const row=batch.rows.find(x=>{try{return refOf(x)===r.rid+"|"+r.date;}catch{return false;}});
   requireThat(row,"MESSAGE_NOT_FOUND_IN_GROUP");
   return {row,names:batch.names,ref:r};
@@ -218,7 +219,7 @@ export class Backend{
    const ref=parseRef(messageRef),key=ref.rid+"|"+ref.date,hit=this.messageCache.get(key);
    if(hit&&(!resolveNames||hit.namesResolved))return {row:hit.row,names:hit.names,ref};
   }
-  return this.target(g,messageRef,resolveNames);
+  return this.target(g,messageRef,resolveNames,true);
  }
  async cachedHistory(g,limit,before=null,{fresh=false}={}){
   this.checkConnection();requireThat(g.id===this.policy.groupId&&g.peerType!==1,"GROUP_NOT_APPROVED");

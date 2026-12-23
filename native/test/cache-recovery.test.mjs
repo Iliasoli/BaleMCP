@@ -129,3 +129,15 @@ test("one recovery RPC after cooldown; rejected probe persists third-strike hold
  const restarted=fixture({rateLimit:resumed});restarted.advance(3600000);
  assert.equal(restarted.b.canAttempt(),true);await restarted.b.group("school");assert.equal(restarted.calls.length,1);
 });
+
+test("event exact-target history misses skip unrelated sender resolution; matching rows resolve only their sender",async()=>{
+ const f=fixture(),g=await f.b.group("school",{cached:true});const asked=[];
+ f.b.rpc=async(_s,method,_q,_r,payload)=>{
+  if(method==="LoadHistory")return {history:[{rid:"5",date,sender_uid:20,message:{text_message:{text:"test"}}},{rid:"6",date:date-1,sender_uid:21,message:{text_message:{text:"other"}}}]};
+  if(method==="LoadUsers"){asked.push(payload.user_peers.map(p=>p.uid));return {users:[{id:20,name:"Target"},{id:21,name:"Other"}]};}
+  throw Error("unexpected RPC "+method);
+ };
+ await assert.rejects(f.b.cachedTarget(g,"999|"+date),/MESSAGE_NOT_FOUND_IN_GROUP/);assert.deepEqual(asked,[]);
+ const found=await f.b.cachedTarget(g,"5|"+date);assert.equal(found.names.get("20"),"Target");assert.deepEqual(asked,[[20]]);
+ const other=await f.b.cachedTarget(g,"6|"+(date-1));assert.equal(other.names.get("21"),"Other");assert.deepEqual(asked,[[20],[21]]);
+});

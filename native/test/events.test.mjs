@@ -113,3 +113,36 @@ test("channel and private notifications never get a group reply trigger",async()
   assert.equal(m.recent().events[0].data.replyTrigger,undefined);
  }
 });
+
+test("known transient dialog invalidation backs off briefly and retries only after deadline",async()=>{
+ let clock=now,calls=0;const trace=new LatencyTrace(()=>clock),m=new EventMonitor(policy,{now:()=>clock,hash:s=>s,trace});
+ m.ingest(update());const b={...backend(),group:async()=>{if(++calls===1)throw Object.assign(Error("sensitive details"),{code:"DIALOG_SCAN_INVALIDATED"});return {id:"100"};}};
+ await m.flush(b);assert.equal(calls,1);assert.equal(m.status().lastAccessFailure.code,"DIALOG_SCAN_INVALIDATED");assert.equal(m.status().lastAccessFailure.retryAt,now+5000);
+ clock+=4999;await m.flush(b);assert.equal(calls,1);clock++;await m.flush(b);
+ assert.equal(calls,2);assert.equal(m.status().verified,1);assert.equal(m.status().accessFailures,0);assert.equal(m.status().nextAccessAt,null);
+ const r=trace.status().events[0];assert.equal(r.accessAttempts.length,2);assert.equal(r.analysis.accessFailure.outcome,"DIALOG_SCAN_INVALIDATED");assert.equal(r.analysis.phasesMs.nativeQueue,5000);assert.ok(!JSON.stringify(r).includes("sensitive details"));
+});
+test("shared cooldown or local budget deadline cannot be shortened by monitor recovery",async()=>{
+ let clock=now,calls=0,allowed=true;const m=new EventMonitor(policy,{now:()=>clock,hash:s=>s});
+ m.ingest(update());const b={...backend(),canAttempt:()=>allowed,retryDeadline:()=>now+120000,group:async()=>{calls++;allowed=false;throw Object.assign(Error(),{code:"BALE_LOCAL_RPC_BUDGET"});}};
+ await m.flush(b);assert.equal(m.status().lastAccessFailure.retryAt,now+120000);
+ clock+=119999;await m.flush(b);assert.equal(calls,1);allowed=true;await m.flush(b);assert.equal(calls,1);
+ clock++;await m.flush(b);assert.equal(calls,2);
+});
+test("unverified group and arbitrary errors retain the long fail-closed access backoff",async()=>{
+ for(const error of [Object.assign(Error("private data"),{code:"GROUP_NOT_FOUND_OR_NOT_VERIFIED"}),Object.assign(Error("private data"),{code:"secret_token"})]){
+  let clock=now,calls=0;const m=new EventMonitor(policy,{now:()=>clock,hash:s=>s});m.ingest(update());
+  const b={...backend(),group:async()=>{calls++;throw error;}};await m.flush(b);
+  assert.equal(m.status().lastAccessFailure.transient,false);assert.equal(m.status().lastAccessFailure.retryAt,now+120000);
+  clock+=60000;await m.flush(b);assert.equal(calls,1);assert.ok(!JSON.stringify(m.status()).includes("secret_token"));
+ }
+});
+test("terminal history misses and unsupported media do not restart verification on duplicate updates",async()=>{
+ let clock=now,calls=0;const trace=new LatencyTrace(()=>clock),m=new EventMonitor(policy,{now:()=>clock,hash:s=>s,trace});
+ m.ingest(update());const b={...backend(),target:async()=>{calls++;throw Object.assign(Error(),{code:"MESSAGE_NOT_FOUND_IN_GROUP"});}};
+ for(let i=0;i<4;i++){await m.flush(b);clock+=8000;}
+ m.ingest(update());await m.flush(b);assert.equal(calls,4);assert.equal(m.status().pending,0);assert.equal(m.status().verified,0);
+ const photo={...row("6",20,clock),message:{document_message:{mime_type:"image/gif",ext:{document_ex_gif:{}}}}};
+ m.ingest(update(photo));await m.flush(backend(photo));m.ingest(update(photo));assert.equal(m.status().pending,0);
+ assert.equal(trace.status().events[0].contentKind,"gif");assert.equal(trace.status().events[0].verificationOutcome,"unsupported_or_ineligible_content");
+});

@@ -1,4 +1,4 @@
-# BaleMCP V2.6.4 — Deployment and operations (candidate)
+# BaleMCP V2.6.5 Hotfix — Deployment and operations (candidate)
 
 [Project overview and tool merger table](../README.md) · [V2.6 candidate](https://github.com/Iliasoli/BaleMCP/tree/v2.6-native) · [Queue and moderation](https://github.com/Iliasoli/BaleMCP/blob/v2.6-native/native/QUEUE-AND-MODERATION.md) · [Persian Guard](https://github.com/Iliasoli/BaleMCP/blob/v2.6-native/native/GUARD.fa.md)
 
@@ -247,3 +247,13 @@ Use `bale_status` with `{"mode":"events"}` (legacy `bale_event_status`) or local
 - Background job timings show contention from monitor and outgoing queue work. Multiple subscriptions and image calls can overlap; event-level outcome and first acknowledgement are aggregate observations, not proof of a specific Dot invocation. No client device receipt or display time is observable. No changes to pacing, retry rules, host permissions or existing rate limits.
 
 For a real addressed message, inspect the event's `analysis.phasesMs`, `largestObservedPhase` and state, followed by `diagnostics.recentTools` and `recentRpcs`. A largest observed phase is a lead, not causal proof. When there is no reply call, check trigger and webhook outcome rather than assuming slow thinking. Use the existing host task's execution history if available to investigate the unobserved interval.
+
+## V2.6.5 Hotfix — event access and verification
+
+V2.6.4 live diagnostics showed two incoming events waiting about 98–122 seconds before verification. The original access error was not captured. A dialog-scan invalidation is one plausible transient cause, not a confirmed root cause.
+
+- Known transient local access failures use bounded 5/10/20/40/60-second recovery delays instead of the blanket 120 seconds. Unverified permissions, unknown errors and other access failures retain the 120-second delay. All waits honor the shared backend retry and local RPC budget deadlines; persisted upstream cooldowns, holds, and request pacing are unchanged.
+- Monitor status exposes lastAccessFailure and consecutive accessFailures. Each event records up to six access attempts with timestamps, safe reason codes and retry deadline. Failed verification work is included separately in the analysis even if verification never succeeds.
+- Exact event-target reads resolve only the matched sender, not unrelated history rows, and skip name RPCs on a history miss. Normal live target reads and write verification remain unchanged.
+- Terminal misses and unsupported content are deduplicated for the existing bounded monitor retention window. Content kind (such as GIF, video or sticker) is recorded without payloads or filenames. Unsupported media remains ineligible; no broader image decoding or auto-reply authorization is introduced.
+- Still 36 advertised tools. No SDK or dependency changes. Full native tests and live verification are required before treating the fix as stable.
