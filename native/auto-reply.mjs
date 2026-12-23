@@ -1,7 +1,8 @@
 import {requireThat,id,refOf,parseRef,canonicalAction} from "./policy.mjs";
 import {imageDescriptor} from "./image-media.mjs";
+import {replyTrigger} from "./reply-trigger.mjs";
 export const AUTO_TTL=5*60*1000,AUTO_HOUR=30,AUTO_DAY=100,AUTO_COOLDOWN_MS=10000,MANUAL_COOLDOWN_MS=30000,AUTO_BACKOFF_MS=300000,EVENT_TICK_MS=1000;
-export function authorizeEventReply({policy,event,delivered,row,text,now=Date.now()}){
+export function authorizeEventReply({policy,event,delivered,row,quotedRow=null,text,now=Date.now()}){
  requireThat(policy.send===true&&policy.autoReplies===true&&policy.eventMonitor===true&&!!policy.eventCallbackHost,"AUTO_REPLIES_NOT_ENABLED");
  requireThat(event&&delivered===true&&event.name==="bale.message.created"&&event.data?.alias===policy.alias,"EVENT_NOT_DELIVERED");
  requireThat(event.data.sourceKind!=="channel","CHANNEL_READ_ONLY");
@@ -18,6 +19,7 @@ export function authorizeEventReply({policy,event,delivered,row,text,now=Date.no
   const source=row.message?.text_message?.text;
   requireThat(typeof source==="string"&&source.slice(0,2000)===event.data.text,"EVENT_CONTENT_CHANGED");
  }
+ requireThat(replyTrigger(row,policy,quotedRow)!=="none","AUTO_REPLY_NOT_ADDRESSED");
  requireThat(typeof text==="string"&&text.trim().length>0&&text.length<=600&&!/[\x00-\x08\x0b-\x1f\x7f]/u.test(text),"INVALID_AUTO_REPLY_TEXT");
  return canonicalAction({kind:"reply",messageRef:event.data.messageRef,text:"🤖 پاسخ خودکار: "+text.trim()});
 }

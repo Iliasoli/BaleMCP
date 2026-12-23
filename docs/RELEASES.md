@@ -1,3 +1,9 @@
+# V2.5.0 Native — addressed-only group replies
+
+Automatic replies require standalone `dot`/`دات` in incoming text or an eligible image caption, or an exact verified quote of the enrolled account's same-group message. All existing group notifications remain available; the optional `replyTrigger` field helps host tasks skip ordinary chatter. Channels and private sources remain read-only. Existing rate limits, image retrieval checks and opt-ins remain. Nine regression cases added; final full suite and live reply delivery require validation. Refresh host event metadata if needed.
+
+---
+
 # V2.4.4 Native — RPC and rate-limit hotfix
 
 Recognize confirmed RPC code 8, persist rate-limit metadata across local restarts and diagnostics, respect escalating 15–120 minute cooldowns, reduce idle dialogue checks to two minutes, and expose safe numeric RPC diagnostics. Six regression cases added. No permissions expanded or writes retried. Regular GitHub release; full suite and live recovery not verified here.

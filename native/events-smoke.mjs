@@ -19,6 +19,9 @@ if(!Array.isArray(aliases)||!aliases.length||!aliases.every(x=>typeof x==="strin
 const expected=process.argv.slice(2);
 if(expected.some(a=>!aliases.includes(a)))throw Error("Missing expected event alias: "+expected.filter(a=>!aliases.includes(a)).join(", "));
 console.log("PASS: event aliases: "+aliases.join(", "));
+const trigger=list.result.events[0].payloadSchema?.properties?.replyTrigger?.enum;
+if(JSON.stringify(trigger)!==JSON.stringify(["name","reply_to_account","none"]))throw Error("Missing addressed-only reply trigger schema");
+console.log("PASS: addressed-only group reply trigger schema");
 console.log(JSON.stringify(list.result));
 const denied=await rpc("events/subscribe",{name:"bale.message.created",arguments:{alias:"not-approved"},delivery:{mode:"webhook",url:"https://invalid.example",secret:"invalid"}});
 if(!denied.error)throw Error("Expected invalid subscription rejection");

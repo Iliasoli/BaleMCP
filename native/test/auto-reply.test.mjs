@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import {authorizeEventReply,checkAutoBudget,AUTO_HOUR,AUTO_DAY,checkWriteCooldown,checkAutoBackoff,nextAutoBackoff,autoFailureNeedsBackoff,AUTO_COOLDOWN_MS,MANUAL_COOLDOWN_MS,AUTO_BACKOFF_MS,EVENT_TICK_MS} from "../auto-reply.mjs";
 import {imageDescriptor} from "../image-media.mjs";
 const now=1797924000000;
-const policy={send:true,autoReplies:true,eventMonitor:true,eventCallbackHost:"receiver.example.com",alias:"school",owner:"10"};
-const event={name:"bale.message.created",data:{alias:"school",messageRef:"5|"+now,text:"Hello"}};
-const row={rid:"5",date:now,sender_uid:20,message:{text_message:{text:"Hello"}}};
+const policy={send:true,autoReplies:true,eventMonitor:true,eventCallbackHost:"receiver.example.com",alias:"school",owner:"10",groupId:"100"};
+const event={name:"bale.message.created",data:{alias:"school",messageRef:"5|"+now,text:"dot Hello"}};
+const row={rid:"5",date:now,sender_uid:20,message:{text_message:{text:"dot Hello"}}};
 const input={policy,event,delivered:true,row,text:"Hi",now};
 test("local standing policy authorizes only an AI-labeled exact event reply",()=>{const x=authorizeEventReply(input);assert.equal(x.kind,"reply");assert.equal(x.messageRef,event.data.messageRef);assert.equal(x.text,"🤖 پاسخ خودکار: Hi");});
 test("all local opt-ins and verified delivery required",()=>{for(const k of ["send","autoReplies","eventMonitor","eventCallbackHost"])assert.throws(()=>authorizeEventReply({...input,policy:{...policy,[k]:false}}));assert.throws(()=>authorizeEventReply({...input,delivered:false}));assert.throws(()=>authorizeEventReply({...input,event:{...event,data:{...event.data,alias:"other"}}}));});
@@ -40,7 +40,7 @@ test("channel events never authorize automatic replies even if their alias match
 
 test("private source cannot authorize automatic reply",()=>{assert.throws(()=>authorizeEventReply({...input,event:{...event,data:{...event.data,sourceKind:"private"}}}),/PRIVATE_CHAT_READ_ONLY/);});
 
-const photoRow={...row,message:{document_message:{file_id:"71",access_hash:"123",file_size:60474,mime_type:"image/jpeg",caption:{text:"Question"}}}};
+const photoRow={...row,message:{document_message:{file_id:"71",access_hash:"123",file_size:60474,mime_type:"image/jpeg",caption:{text:"دات Question"}}}};
 const photo=imageDescriptor(photoRow);
 const photoEvent={...event,data:{...event.data,text:photo.caption,image:photo.meta},imageDigest:photo.digest,imageReadDigest:photo.digest};
 const imageInput={...input,policy:{...policy,autoImageReplies:true,eventImages:true},row:photoRow,event:photoEvent};
@@ -59,4 +59,24 @@ test("image replies reject changed file, caption, metadata, source and undeliver
  assert.throws(()=>authorizeEventReply({...imageInput,delivered:false}),/EVENT_NOT_DELIVERED/);
  for(const sourceKind of ["channel","private"])assert.throws(()=>authorizeEventReply({...imageInput,event:{...photoEvent,data:{...photoEvent.data,sourceKind}}}),/READ_ONLY/);
  assert.throws(()=>authorizeEventReply({...imageInput,now:now+300001}),/EVENT_EXPIRED/);
+});
+
+test("ordinary chatter is denied even when the event claims a trigger",()=>{
+ const ordinary={...row,message:{text_message:{text:"Hello"}}};
+ assert.throws(()=>authorizeEventReply({...input,row:ordinary,event:{...event,data:{...event.data,text:"Hello",replyTrigger:"name"}}}),/AUTO_REPLY_NOT_ADDRESSED/);
+});
+test("exact same-group quote of account owner authorizes a reply without the name",()=>{
+ const q={quoted_peer:{type:2,id:100},message_id:{value:"-6"},message_date:now-1000};
+ const ordinary={...row,quoted_message:q,message:{text_message:{text:"Thanks"}}};
+ const incoming={...input,row:ordinary,event:{...event,data:{...event.data,text:"Thanks"}},quotedRow:{rid:"-6",date:now-1000,sender_uid:10}};
+ assert.equal(authorizeEventReply(incoming).kind,"reply");
+ for(const quotedRow of [null,{...incoming.quotedRow,sender_uid:21},{...incoming.quotedRow,rid:"7"},{...incoming.quotedRow,date:now-999}]){
+  assert.throws(()=>authorizeEventReply({...incoming,quotedRow}),/AUTO_REPLY_NOT_ADDRESSED/);
+ }
+ assert.throws(()=>authorizeEventReply({...incoming,row:{...ordinary,quoted_message:{...q,quoted_peer:{type:2,id:101}}}}),/AUTO_REPLY_NOT_ADDRESSED/);
+});
+test("unaddressed retrieved photo does not authorize an automatic reply",()=>{
+ const ordinary={...photoRow,message:{document_message:{...photoRow.message.document_message,caption:{text:"A photo"}}}};
+ const d=imageDescriptor(ordinary);
+ assert.throws(()=>authorizeEventReply({...imageInput,row:ordinary,event:{...photoEvent,data:{...photoEvent.data,text:d.caption},imageDigest:d.digest,imageReadDigest:d.digest}}),/AUTO_REPLY_NOT_ADDRESSED/);
 });

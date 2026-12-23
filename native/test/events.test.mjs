@@ -89,3 +89,26 @@ test("idle monitor reduces dialogue checks without delaying new observed message
  m.ingest(update(row("6",20,clock)));const next={...b,target:async()=>({row:row("6",20,clock),names:new Map()})};
  await m.flush(next);assert.equal(calls,3);assert.equal(m.status().verified,1);
 });
+
+test("group notifications expose replyTrigger without filtering ordinary messages",async()=>{
+ const m=make();m.ingest(update());await m.flush(backend());
+ assert.equal(m.recent().events[0].data.replyTrigger,"none");
+ const named={...row("6"),message:{text_message:{text:"سلام دات"}}};
+ m.ingest(update(named));await m.flush(backend(named));
+ assert.equal(m.recent().events[0].data.replyTrigger,"name");
+ const quoted={...row("7"),quoted_message:{quoted_peer:{type:2,id:100},message_id:{value:"8"},message_date:now-1000}};
+ const b={...backend(quoted),target:async(g,ref)=>({row:ref==="8|"+(now-1000)?row("8",10,now-1000):quoted,names:new Map()})};
+ m.ingest(update(quoted));await m.flush(b);
+ assert.equal(m.recent().events[0].data.replyTrigger,"reply_to_account");
+ assert.deepEqual(eventDefinition.payloadSchema.properties.replyTrigger.enum,["name","reply_to_account","none"]);
+});
+test("channel and private notifications never get a group reply trigger",async()=>{
+ for(const extra of [{channelOnly:true},{privateOnly:true,groupId:"20"}]){
+  const m=new EventMonitor({...policy,...extra},{now:()=>now,hash:s=>s});
+  const named={...row(),message:{text_message:{text:"dot"}}};
+  const peer=extra.privateOnly?{type:1,id:20}:{type:2,id:100};
+  m.ingest(update(named,peer));
+  await m.flush({...backend(named),group:async()=>({id:extra.groupId??policy.groupId})});
+  assert.equal(m.recent().events[0].data.replyTrigger,undefined);
+ }
+});
