@@ -1,3 +1,4 @@
+import {channelList,channelFor} from "./channels.mjs";
 import {randomBytes} from "node:crypto";
 import {BoundedCache,DIALOG_TTL_MS,MESSAGE_TTL_MS} from "./memory-cache.mjs";
 import {RpcLimiter} from "./rpc-limiter.mjs";
@@ -11,13 +12,13 @@ const messaging="bale.messaging.v2.Messaging", abacus="bale.abacus.v1.Abacus";
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function timeout(p,ms){let timer;try{return await Promise.race([p,new Promise((_,rej)=>{timer=setTimeout(()=>rej(new SafeError("CONNECTION_TIMEOUT")),ms);})]);}finally{clearTimeout(timer);}}
 export class Backend{
- constructor(session,policy,WebSocketConnection,{now=Date.now,rateLimit=null,persistRateLimit=()=>{},rpcGapMs=0,rpcWindowLimit=0,rpcSleep=sleep,trace=null}={}){this.trace=trace;this.rateLimit=loadRateLimit(rateLimit);this.persistRateLimit=persistRateLimit;this.session=session;this.policy=policy;this.WS=WebSocketConnection;this.ws=null;this.ready=false;this.verified=false;this.now=now;this.failures=0;this.nextAttemptAt=0;this.lastFailure=null;this.lastSuccessAt=null;this.reloginRequired=false;this.opening=null;this.dialogScan=null;this.channelVerifiedUntil=0;this.cacheEpoch=0;this.messageCache=new BoundedCache({now,maxEntries:200});this.historyCache=new BoundedCache({now,maxEntries:4});this.rpcCounts=Object.create(null);this.dialogCacheHits=0;this.dialogCacheMisses=0;this.rpcGapMs=rpcGapMs;this.limiter=new RpcLimiter({now,gapMs:rpcGapMs,maxRequests:rpcWindowLimit,sleep:rpcSleep});this.nameCache=new BoundedCache({now,ttl:DIALOG_TTL_MS,maxEntries:200,maxBytes:65536});}
+ constructor(session,policy,WebSocketConnection,{now=Date.now,rateLimit=null,persistRateLimit=()=>{},rpcGapMs=0,rpcWindowLimit=0,rpcSleep=sleep,trace=null}={}){this.trace=trace;this.rateLimit=loadRateLimit(rateLimit);this.persistRateLimit=persistRateLimit;this.session=session;this.policy=policy;this.WS=WebSocketConnection;this.ws=null;this.ready=false;this.verified=false;this.now=now;this.failures=0;this.nextAttemptAt=0;this.lastFailure=null;this.lastSuccessAt=null;this.reloginRequired=false;this.opening=null;this.dialogScan=null;this.channelVerifiedUntil=new Map();this.cacheEpoch=0;this.messageCache=new BoundedCache({now,maxEntries:200});this.historyCache=new BoundedCache({now,maxEntries:4});this.rpcCounts=Object.create(null);this.dialogCacheHits=0;this.dialogCacheMisses=0;this.rpcGapMs=rpcGapMs;this.limiter=new RpcLimiter({now,gapMs:rpcGapMs,maxRequests:rpcWindowLimit,sleep:rpcSleep});this.nameCache=new BoundedCache({now,ttl:DIALOG_TTL_MS,maxEntries:200,maxBytes:65536});}
  connectionStatus(){return {transportOpen:this.ready,accountVerified:this.ready&&this.verified,lastSuccessfulRpcAt:this.lastSuccessAt===null?null:new Date(this.lastSuccessAt).toISOString(),consecutiveFailures:this.failures,lastFailure:this.lastFailure,reloginRequired:this.reloginRequired,retryAt:this.retryDeadline()>this.now()?new Date(this.retryDeadline()).toISOString():null,rateLimit:rateLimitStatus(this.rateLimit,this.now()),cache:{storage:"memory_only",dialogTtlMs:DIALOG_TTL_MS,dialogHits:this.dialogCacheHits,dialogMisses:this.dialogCacheMisses,groupRows:this.messageCache.status(),historySnapshots:this.historyCache.status(),senderNames:this.nameCache.status()},rpcGapMs:this.rpcGapMs,rpcLimiter:this.limiter.status(),rpcCounts:structuredClone(this.rpcCounts)};}
  retryDeadline(){return Math.max(this.nextAttemptAt,this.rateLimit?.until??0);}
  canAttempt(){return !this.reloginRequired&&!this.rateLimit?.manualHold&&this.now()>=this.retryDeadline()&&this.limiter.retryAt()<=this.now();}
  checkConnection(){requireThat(!this.reloginRequired,"BALE_RELOGIN_REQUIRED");requireThat(this.now()>=this.retryDeadline(),"BALE_RECONNECT_BACKOFF");requireThat(!this.rateLimit?.manualHold,"BALE_RPC_MANUAL_HOLD");}
  invalidateMessages(){this.cacheEpoch++;this.messageCache.clear();this.historyCache.clear();}
- invalidateCaches(){this.invalidateMessages();this.dialogScan=null;this.channelVerifiedUntil=0;this.nameCache.clear();}
+ invalidateCaches(){this.invalidateMessages();this.dialogScan=null;this.channelVerifiedUntil=new Map();this.nameCache.clear();}
  // Only the enrolled group has cached history. A well-formed message push
  // from any other peer cannot evict it or any verified dialog metadata.
  // Unknown/non-message updates may be edits, deletions or membership changes:
@@ -28,7 +29,7 @@ export class Backend{
   if(!peer){this.invalidateCaches();return;}
   if(peer.type===2&&peer.id===this.policy.groupId)this.invalidateMessages();
  }
- pruneCaches(){this.messageCache.prune();this.historyCache.prune();this.nameCache.prune();if(this.dialogScan&&this.dialogScan.expires<=this.now()){this.dialogScan=null;this.channelVerifiedUntil=0;}}
+ pruneCaches(){this.messageCache.prune();this.historyCache.prune();this.nameCache.prune();if(this.dialogScan&&this.dialogScan.expires<=this.now()){this.dialogScan=null;this.channelVerifiedUntil=new Map();}}
  resumeRateLimit(){requireThat(!this.reloginRequired,"BALE_RELOGIN_REQUIRED");requireThat(this.now()>=this.retryDeadline(),"BALE_RECONNECT_BACKOFF");if(this.rateLimit?.manualHold){this.rateLimit={...this.rateLimit,manualHold:false};this.persistRateLimit(this.rateLimit);}return this.connectionStatus();}
  countRpc(method,field){const key=safeMethod(method)??"unknown";const row=this.rpcCounts[key]??(this.rpcCounts[key]={attempted:0,succeeded:0,failed:0});row[field]++;}
 
@@ -112,10 +113,10 @@ export class Backend{
  // for another approved source rather than loading the first page again.
  async approvedDialog(kind,targetId){
   this.checkConnection();if(!this.ready)this.limiter.check(code=>new SafeError(code));await this.open();
-  const allowed={group:new Set([this.policy.groupId]),channel:new Set(this.policy.channel?[this.policy.channel.id]:[]),private:new Set((this.policy.privateChats??[]).map(p=>p.id))};
+  const allowed={group:new Set([this.policy.groupId]),channel:new Set(channelList(this.policy).map(c=>c.id)),private:new Set((this.policy.privateChats??[]).map(p=>p.id))};
   requireThat(allowed[kind]?.has(targetId),"GROUP_NOT_APPROVED");
   if(!this.dialogScan||this.dialogScan.expires<=this.now()){
-   this.dialogScan={expires:this.now()+DIALOG_TTL_MS,before:Date.now(),pages:0,done:false,peers:new Map()};this.channelVerifiedUntil=0;
+   this.dialogScan={expires:this.now()+DIALOG_TTL_MS,before:Date.now(),pages:0,done:false,peers:new Map()};this.channelVerifiedUntil=new Map();
   }
   const scan=this.dialogScan,key=kind+":"+targetId;
   if(scan.peers.has(key)){this.dialogCacheHits++;return scan.peers.get(key);}
@@ -149,14 +150,14 @@ export class Backend{
   return g;
  }
  async channel(alias,{cached=false}={}){
-  const c=this.policy.channel;
+  const c=channelFor(this.policy,alias);
   requireThat(c&&alias===c.alias&&c.id!==this.policy.groupId,"CHANNEL_NOT_APPROVED");
   try{
    const found=cached?await this.approvedDialog("channel",c.id):(await this.groups(c.id,false,"channel")).find(g=>g.id===c.id);
    requireThat(found,"CHANNEL_NOT_FOUND_OR_NOT_VERIFIED");
-   if(cached&&this.channelVerifiedUntil>this.now())return found;
+   if(cached&&(this.channelVerifiedUntil.get(c.id)??0)>this.now())return found;
    const scan=this.dialogScan;const checked=await this.verifyChannel(found);
-   if(cached&&scan&&this.dialogScan===scan)this.channelVerifiedUntil=scan.expires;
+   if(cached&&scan&&this.dialogScan===scan)this.channelVerifiedUntil.set(c.id,scan.expires);
    return checked;
   }catch(e){this.invalidateCaches();throw e;}
  }
@@ -182,12 +183,12 @@ export class Backend{
   if(g.id===this.policy.groupId&&g.peerType!==1&&epoch===this.cacheEpoch&&this.canAttempt())for(const row of rows){try{const ref=refOf(row),sender=String(row.sender_uid);this.messageCache.set(ref,{row,names:new Map(names.has(sender)?[[sender,names.get(sender)]]:[]),namesResolved:resolveNames&&(onlyRef===null||ref===onlyRef)});}catch{}}
   return {rows,names};
  }
- async history(g,limit=50,before=Date.now()){
+ async history(g,limit=50,before=Date.now(),resolveNames=true){
   requireThat(Number.isInteger(limit)&&limit>=1&&limit<=200,"INVALID_LIMIT");
   let cursor=timestamp(before),nextBefore=null;const rows=new Map(),names=new Map();
   let endReason="limit";
   for(let p=0;p<16&&rows.size<limit;p++){
-   const batch=await this.page(g,cursor,40);
+   const batch=await this.page(g,cursor,40,resolveNames);
    for(const [k,v] of batch.names)names.set(k,v);
    if(!batch.rows.length){endReason="empty_page";break;}
    let added=0;const dates=[];

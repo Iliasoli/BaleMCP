@@ -1,0 +1,10 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {normalizeChannels,channelFor,MAX_CHANNELS} from "../channels.mjs";
+import {approvedAliases} from "../webhook-events.mjs";
+const pattern="^[a-z][a-z0-9_-]{0,31}$";
+const base=()=>({alias:"school",groupId:"100"});
+test("legacy channel retains events and image opt-in",()=>{const p={...base(),channel:{id:"200",alias:"news",images:true}};normalizeChannels(p,pattern);assert.deepEqual(p.channels,[{id:"200",alias:"news",events:true,images:true}]);assert.equal(p.channel,undefined);});
+test("manual channels have independent aliases and no event subscription",()=>{const p={...base(),channels:[{id:"200",alias:"news",events:true},{id:"300",alias:"sport",events:false}]};normalizeChannels(p,pattern);assert.equal(channelFor(p,"sport").id,"300");assert.deepEqual(approvedAliases(p),["school","news"]);assert.equal(channelFor(p,"unknown"),undefined);});
+test("duplicate aliases and IDs, group ID and invalid settings fail closed",()=>{for(const bad of [{id:"200",alias:"other"},{id:"300",alias:"news"},{id:"100",alias:"other"},{id:"300",alias:"school"},{id:"300",alias:"other",events:"yes"}])assert.throws(()=>normalizeChannels({...base(),channels:[{id:"200",alias:"news"},bad]},pattern));});
+test("bounded channels and conflicting legacy schema rejected",()=>{assert.throws(()=>normalizeChannels({...base(),channels:Array.from({length:MAX_CHANNELS+1},(_,i)=>({id:String(200+i),alias:"c"+i}))},pattern));assert.throws(()=>normalizeChannels({...base(),channels:[],channel:{id:"200",alias:"news"}},pattern));});

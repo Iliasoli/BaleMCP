@@ -1,3 +1,4 @@
+import {channelList} from "./channels.mjs";
 import {createHmac,createHash,randomBytes,timingSafeEqual} from "node:crypto";
 import {request} from "node:https";
 import {checkServerIdentity} from "node:tls";
@@ -31,7 +32,7 @@ export function keyOf(secret){
  return key;
 }
 // A candidate is diagnostic only; it never grants permission or initiates DNS/network access.
-export const approvedAliases=policy=>[policy.alias,...(policy.channel?[policy.channel.alias]:[]),...(policy.privateChats??[]).map(p=>p.alias)];
+export const approvedAliases=policy=>[policy.alias,...channelList(policy).filter(c=>c.events).map(c=>c.alias),...(policy.privateChats??[]).map(p=>p.alias)];
 export function candidateCallbackHost(p,policy){
  try{
   if(!policy.eventMonitor||!exact(p,["name","arguments","delivery","cursor","ttlMs"])||p.name!==eventDefinition.name||!exact(p.arguments,["alias"])||!approvedAliases(policy).includes(p.arguments.alias)||!exact(p.delivery,["mode","url","secret"])||p.delivery.mode!=="webhook")return null;
