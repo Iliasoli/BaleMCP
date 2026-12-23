@@ -20,7 +20,7 @@ function fixture(r=row(1,"11")){
 test("100 explicit own deletes fit, excessive duration, duplicate and oversized batches fail",()=>{
  const items=Array.from({length:100},(_,i)=>change("delete",row(i+1)));
  const batch={items,intervalSeconds:30};
- assert.deepEqual(canonicalBatch(batch),batch);
+ assert.deepEqual(canonicalBatch(batch),{...batch,delaySeconds:0});
  for(const invalid of [{...batch,items:[...items,change("delete",row(101))]},
   {...batch,intervalSeconds:75},{...batch,delaySeconds:3601},{...batch,delaySeconds:null},
   {...batch,items:[items[0],items[0]]}])assert.throws(()=>canonicalBatch(invalid));
@@ -28,7 +28,7 @@ test("100 explicit own deletes fit, excessive duration, duplicate and oversized 
 test("shorter local pacing is opt-in and never shortens a privileged or automatic cooldown",()=>{
  const plan={items:[change("delete")],intervalSeconds:5};
  assert.throws(()=>canonicalBatch(plan));
- assert.deepEqual(canonicalBatch(plan,5),plan);
+ assert.deepEqual(canonicalBatch(plan,5),{...plan,delaySeconds:0});
  const last=[{at:10000,paced:true}];
  assert.throws(()=>checkWriteCooldown(last,14999,false,5000));
  checkWriteCooldown(last,15000,false,5000);
