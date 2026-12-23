@@ -1,4 +1,5 @@
 import {randomBytes} from "node:crypto";
+import {isRateLimited,safeRpcCode,safeMethod,loadRateLimit,recordRateLimit,rateLimitStatus} from "./rpc-recovery.mjs";
 import {imageEligibility} from "./image-media.mjs";
 import {mentionMatches} from "./mentions.mjs";
 import {pollTarget,pollMetadata,createPayload,aggregateResult,pollMessagePayload,verifiedPollMessage,exactPollId} from "./poll.mjs";
@@ -8,20 +9,23 @@ const messaging="bale.messaging.v2.Messaging", abacus="bale.abacus.v1.Abacus";
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function timeout(p,ms){let timer;try{return await Promise.race([p,new Promise((_,rej)=>{timer=setTimeout(()=>rej(new SafeError("CONNECTION_TIMEOUT")),ms);})]);}finally{clearTimeout(timer);}}
 export class Backend{
- constructor(session,policy,WebSocketConnection,{now=Date.now}={}){this.session=session;this.policy=policy;this.WS=WebSocketConnection;this.ws=null;this.ready=false;this.verified=false;this.now=now;this.failures=0;this.nextAttemptAt=0;this.lastFailure=null;this.lastSuccessAt=null;this.reloginRequired=false;this.opening=null;}
- connectionStatus(){return {transportOpen:this.ready,accountVerified:this.ready&&this.verified,lastSuccessfulRpcAt:this.lastSuccessAt===null?null:new Date(this.lastSuccessAt).toISOString(),consecutiveFailures:this.failures,lastFailure:this.lastFailure,reloginRequired:this.reloginRequired,retryAt:this.nextAttemptAt>this.now()?new Date(this.nextAttemptAt).toISOString():null};}
- canAttempt(){return !this.reloginRequired&&this.now()>=this.nextAttemptAt;}
- checkConnection(){requireThat(!this.reloginRequired,"BALE_RELOGIN_REQUIRED");requireThat(this.now()>=this.nextAttemptAt,"BALE_RECONNECT_BACKOFF");}
- recordFailure(kind,method=null){
+ constructor(session,policy,WebSocketConnection,{now=Date.now,rateLimit=null,persistRateLimit=()=>{}}={}){this.rateLimit=loadRateLimit(rateLimit);this.persistRateLimit=persistRateLimit;this.session=session;this.policy=policy;this.WS=WebSocketConnection;this.ws=null;this.ready=false;this.verified=false;this.now=now;this.failures=0;this.nextAttemptAt=0;this.lastFailure=null;this.lastSuccessAt=null;this.reloginRequired=false;this.opening=null;}
+ connectionStatus(){return {transportOpen:this.ready,accountVerified:this.ready&&this.verified,lastSuccessfulRpcAt:this.lastSuccessAt===null?null:new Date(this.lastSuccessAt).toISOString(),consecutiveFailures:this.failures,lastFailure:this.lastFailure,reloginRequired:this.reloginRequired,retryAt:this.retryDeadline()>this.now()?new Date(this.retryDeadline()).toISOString():null,rateLimit:rateLimitStatus(this.rateLimit,this.now())};}
+ retryDeadline(){return Math.max(this.nextAttemptAt,this.rateLimit?.until??0);}
+ canAttempt(){return !this.reloginRequired&&this.now()>=this.retryDeadline();}
+ checkConnection(){requireThat(!this.reloginRequired,"BALE_RELOGIN_REQUIRED");requireThat(this.now()>=this.retryDeadline(),"BALE_RECONNECT_BACKOFF");}
+ recordFailure(kind,method=null,error=null){
   this.failures=Math.min(30,this.failures+1);
-  this.nextAttemptAt=this.now()+Math.max(kind==="rate_limit"?60000:0,Math.min(300000,5000*2**Math.min(6,this.failures-1)));
-  this.lastFailure={kind,method,at:new Date(this.now()).toISOString()};
+  this.nextAttemptAt=this.now()+Math.min(300000,5000*2**Math.min(6,this.failures-1));
+  this.lastFailure={kind,method:safeMethod(method),rpcCode:safeRpcCode(error),at:new Date(this.now()).toISOString()};
+  if(kind==="rate_limit"){this.rateLimit=recordRateLimit(this.rateLimit,this.now(),method,error);this.persistRateLimit(this.rateLimit);}
   if(kind==="authentication"){this.reloginRequired=true;this.verified=false;}
  }
  failureKind(e){
   const msg=String(e?.message??"");
   if(e?.name==="AuthenticationError"||/^(?:unauthenticated|unauthorized|authentication required|invalid access token|access token expired|invalid token|token expired|session expired|session revoked|invalid session)(?:[.!: ]|$)/i.test(msg))return "authentication";
-  if(e?.name==="BaleRpcError")return /rate.limit|too many requests|flood/i.test(msg)?"rate_limit":"rpc_rejected";
+  if(isRateLimited(e))return "rate_limit";
+  if(e?.name==="BaleRpcError")return "rpc_rejected";
   if(/timed out|timeout/i.test(msg)||e?.code==="CONNECTION_TIMEOUT")return "timeout";
   return "transport";
  }
@@ -37,14 +41,14 @@ export class Backend{
   const ws=new this.WS(this.session.token,{timeoutSeconds:15});
   this.ws=ws;
   ws.on("update",update=>{if(this.ws===ws&&this.onUpdate)try{this.onUpdate(update);}catch{}});
-  const disconnected=e=>{if(this.ws!==ws)return;const wasReady=this.ready;this.ready=false;this.verified=false;if(wasReady)this.recordFailure(this.failureKind(e));};
+  const disconnected=e=>{if(this.ws!==ws)return;const wasReady=this.ready;this.ready=false;this.verified=false;if(wasReady)this.recordFailure(this.failureKind(e),null,e);};
   ws.on("error",disconnected);ws.on("close",()=>disconnected());
   try{await timeout(ws.start(),20000);requireThat(this.ws===ws,"BALE_CONNECTION_FAILED");this.ready=true;}
-  catch(e){this.recordFailure(this.failureKind(e));await this.close();throw new SafeError(this.reloginRequired?"BALE_RELOGIN_REQUIRED":"BALE_CONNECTION_FAILED");}
+  catch(e){this.recordFailure(this.failureKind(e),null,e);await this.close();throw new SafeError(this.reloginRequired?"BALE_RELOGIN_REQUIRED":"BALE_CONNECTION_FAILED");}
  }
  async close(){const ws=this.ws;this.ws=null;this.ready=false;this.verified=false;if(ws)await timeout(ws.stop(),1500).catch(()=>{});}
  async rpc(service,method,request,response,payload){
-  await this.open();const ws=this.ws;
+  await this.open();this.checkConnection();const ws=this.ws;
   try{
    const result=await ws.request(service,method,"request."+request,payload,"response."+response);
    requireThat(this.ws===ws&&this.ready,"BALE_CONNECTION_FAILED");
@@ -54,7 +58,7 @@ export class Backend{
    const kind=this.failureKind(e);
    // A rejected application RPC is not proof that the socket is dead.
    // Preserve it for ordinary RPC rejection/rate limit; close on auth/transport failures.
-   if(this.ready||this.nextAttemptAt<=this.now()||kind==="authentication")this.recordFailure(kind,method);
+   if(this.ready||this.nextAttemptAt<=this.now()||kind==="authentication")this.recordFailure(kind,method,e);
    if(method==="LoadDialogs")this.verified=false;
    if(kind==="authentication"||kind==="timeout"||kind==="transport"||!this.ready)await this.close();
    throw new SafeError(this.reloginRequired?"BALE_RELOGIN_REQUIRED":"BALE_RPC_FAILED_"+method.toUpperCase());

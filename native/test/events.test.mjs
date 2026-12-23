@@ -78,3 +78,14 @@ test("history verification retries are finite and never authorize a missing mess
  for(let i=0;i<5;i++){await m.flush(b);clock+=8000;}
  assert.equal(attempts,4);assert.equal(m.status().dropped,1);assert.equal(m.status().verified,0);assert.equal(m.status().pending,0);
 });
+
+test("idle monitor reduces dialogue checks without delaying new observed messages",async()=>{
+ let clock=now,calls=0;const m=new EventMonitor(policy,{now:()=>clock,hash:s=>s});
+ const b={...backend(),group:async()=>{calls++;return {id:"100"};}};
+ await m.flush(b);assert.equal(calls,1);
+ clock+=30000;await m.flush(b);assert.equal(calls,1);
+ clock+=89999;await m.flush(b);assert.equal(calls,1);
+ clock+=1;await m.flush(b);assert.equal(calls,2);
+ m.ingest(update(row("6",20,clock)));const next={...b,target:async()=>({row:row("6",20,clock),names:new Map()})};
+ await m.flush(next);assert.equal(calls,3);assert.equal(m.status().verified,1);
+});

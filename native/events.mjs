@@ -1,4 +1,5 @@
 import {createHash} from "node:crypto";
+import {IDLE_CHECK_MS} from "./rpc-recovery.mjs";
 import {inspectImage,IMAGE_LIMIT} from "./image-media.mjs";
 import {contentMetadata} from "./enrichment.mjs";
 import {id,refOf,parseRef,requireThat} from "./policy.mjs";
@@ -30,12 +31,13 @@ export class EventMonitor{
   if(!this.active)return;
   this.prune();if(backend.canAttempt?.()===false)return;
   // Only process references observed on the native update stream. No historical replay.
-  if(!this.pending.size&&backend.ready&&this.lastCheck!==null&&this.now()-this.lastCheck<30000)return;
+  const due=[...this.pending.keys()].filter(ref=>(this.retries.get(ref)?.nextAt??0)<=this.now());
+  if(!due.length&&backend.ready&&this.lastCheck!==null&&this.now()-this.lastCheck<IDLE_CHECK_MS)return;
   let g;try{g=await backend.group(this.policy.alias);requireThat(g.id===this.policy.groupId,"GROUP_NOT_APPROVED");this.lastCheck=this.now();}
   catch{this.errors++;return;}
   if(!this.pending.size)return;
   // Bounded per tick; no unbounded task queue or automatic writes.
-  const refs=[...this.pending.keys()].filter(ref=>(this.retries.get(ref)?.nextAt??0)<=this.now()).slice(0,5);
+  const refs=due.slice(0,5);
   for(const ref of refs){
    if(backend.canAttempt?.()===false)break;
    const receivedAt=this.pending.get(ref),previous=this.retries.get(ref)?.attempts??0;

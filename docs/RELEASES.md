@@ -1,3 +1,9 @@
+# V2.4.4 Native — RPC and rate-limit hotfix
+
+Recognize confirmed RPC code 8, persist rate-limit metadata across local restarts and diagnostics, respect escalating 15–120 minute cooldowns, reduce idle dialogue checks to two minutes, and expose safe numeric RPC diagnostics. Six regression cases added. No permissions expanded or writes retried. Regular GitHub release; full suite and live recovery not verified here.
+
+---
+
 # V2.4.3 Native — connection recovery
 
 Shared exponential backoff; preserve socket for ordinary RPC rejection; reconnect for transport failures; sanitized health and explicit authentication diagnostics. Bounded exact observed-event verification retries, no write retries. Nine new regression cases. Full suite and live recovery not verified here.
