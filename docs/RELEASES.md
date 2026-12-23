@@ -1,3 +1,9 @@
+# V2.4.3 Native — connection recovery
+
+Shared exponential backoff; preserve socket for ordinary RPC rejection; reconnect for transport failures; sanitized health and explicit authentication diagnostics. Bounded exact observed-event verification retries, no write retries. Eight new regression cases. Full suite and live recovery not verified here.
+
+---
+
 # V2.4.2 Native — automatic group image replies
 
 Separate local opt-in, exact successfully retrieved image digest and current source verification. Existing reply budgets, host approvals, AI labeling and read-only channel/private scopes preserved. Three new regression cases. Full suite and live image replies not verified.

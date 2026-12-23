@@ -60,3 +60,21 @@ test("ineligible image leaves a content-free rejection reason without emitting a
  m.ingest(update(photo));await m.flush(backend(photo));
  assert.equal(m.recent().events.length,0);assert.equal(trace.status().events[0].imageOutcome,"invalid_file_id");assert.equal(trace.status().events[0].verificationOutcome,"unsupported_or_ineligible_content");
 });
+
+test("temporary history miss retries only the originally observed exact event",async()=>{
+ let clock=now,attempts=0;const m=new EventMonitor(policy,{now:()=>clock,hash:s=>s});
+ m.ingest(update());const b={...backend(),target:async()=>{attempts++;if(attempts===1)throw Object.assign(new Error("missing"),{code:"MESSAGE_NOT_FOUND_IN_GROUP"});return {row:row(),names:new Map()};}};
+ await m.flush(b);assert.equal(m.status().retrying,1);assert.equal(m.status().dropped,0);
+ await m.flush(b);assert.equal(attempts,1);clock+=1000;await m.flush(b);assert.equal(attempts,2);assert.equal(m.status().verified,1);assert.equal(m.status().pending,0);
+});
+test("shared reconnect backoff skips monitor access without inflating error counters",async()=>{
+ const m=make();m.ingest(update());let calls=0;
+ await m.flush({...backend(),canAttempt:()=>false,group:async()=>{calls++;throw Error("unexpected");}});
+ assert.equal(calls,0);assert.equal(m.status().pending,1);assert.equal(m.status().errors,0);
+});
+test("history verification retries are finite and never authorize a missing message",async()=>{
+ let clock=now,attempts=0;const m=new EventMonitor(policy,{now:()=>clock,hash:s=>s});m.ingest(update());
+ const b={...backend(),target:async()=>{attempts++;throw Object.assign(new Error("missing"),{code:"MESSAGE_NOT_FOUND_IN_GROUP"});}};
+ for(let i=0;i<5;i++){await m.flush(b);clock+=8000;}
+ assert.equal(attempts,4);assert.equal(m.status().dropped,1);assert.equal(m.status().verified,0);assert.equal(m.status().pending,0);
+});

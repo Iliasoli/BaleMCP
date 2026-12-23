@@ -51,3 +51,5 @@ test("private subscriptions use exact approved alias and preserve group subscrip
  await manager.tick(async alias=>assert.equal(alias,"friend"));assert.equal(calls.at(-1).h["X-MCP-Subscription-Id"],priv.id);
  await assert.rejects(manager.subscribe({...params,arguments:{alias:"stranger"}}));
 });
+
+test("temporary access outage defers webhook and still rechecks access before delivery",async()=>{let time=now;const f=fixture({clock:()=>time});await f.manager.subscribe(params);f.manager.enqueue(evt);await f.manager.tick(async()=>{throw Object.assign(new Error("offline"),{code:"BALE_RPC_FAILED_LOADDIALOGS"});});assert.equal(f.manager.status().queued,1);assert.equal(f.manager.status().dropped,0);assert.equal(f.calls.length,1);time+=5000;await f.manager.tick(async()=>{});assert.equal(f.manager.status().delivered,1);assert.equal(f.calls.length,2);});
