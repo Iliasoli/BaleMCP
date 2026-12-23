@@ -79,17 +79,18 @@ test("history verification retries are finite and never authorize a missing mess
  assert.equal(attempts,4);assert.equal(m.status().dropped,1);assert.equal(m.status().verified,0);assert.equal(m.status().pending,0);
 });
 
-test("idle monitor reduces dialogue checks without delaying new observed messages",async()=>{
- let clock=now,calls=0;const m=new EventMonitor(policy,{now:()=>clock,hash:s=>s});
- const b={...backend(),group:async()=>{calls++;return {id:"100"};}};
+test("healthy idle monitors never scan dialogs; one primary reconnect and events drive access",async()=>{
+ let clock=now,calls=0,ready=false;const m=new EventMonitor(policy,{now:()=>clock,hash:s=>s});
+ const secondary=new EventMonitor({...policy,alias:"news",groupId:"200",channelOnly:true},{now:()=>clock,connectWhenIdle:false});
+ const b={get ready(){return ready;},group:async()=>{calls++;ready=true;return {id:"100"};},target:async()=>({row:row("6",20,clock),names:new Map()})};
+ await secondary.flush(b);assert.equal(calls,0);
  await m.flush(b);assert.equal(calls,1);
- clock+=30000;await m.flush(b);assert.equal(calls,1);
- clock+=269999;await m.flush(b);assert.equal(calls,1);
- clock+=1;await m.flush(b);assert.equal(calls,2);
- m.ingest(update(row("6",20,clock)));const next={...b,target:async()=>({row:row("6",20,clock),names:new Map()})};
- await m.flush(next);assert.equal(calls,3);assert.equal(m.status().verified,1);
+ for(let i=0;i<12;i++){clock+=300000;await m.flush(b);await secondary.flush(b);}assert.equal(calls,1);
+ m.ingest(update(row("6",20,clock)));await m.flush(b);assert.equal(calls,2);assert.equal(m.status().verified,1);
+ ready=false;await secondary.flush(b);assert.equal(calls,2);
+ await m.flush(b);assert.equal(calls,3);
 });
-
+ 
 test("group notifications expose replyTrigger without filtering ordinary messages",async()=>{
  const m=make();m.ingest(update());await m.flush(backend());
  assert.equal(m.recent().events[0].data.replyTrigger,"none");

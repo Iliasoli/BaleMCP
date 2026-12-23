@@ -7,12 +7,12 @@ import {EventMonitor} from "../events.mjs";
 const owner="10",policy={owner,alias:"school",groupId:"100",channel:{id:"200",alias:"news"}};
 const date=1797924000000;
 function fixture(opts={}){
- let clock=date,historyText="hello",limited=false;const calls=[];
+ let clock=date,historyText="hello",limited=false,starts=0;const calls=[],attemptTimes=[];
  class WS extends EventEmitter{
-  async start(){}
+  async start(){starts++;}
   async stop(){}
   async request(_s,method,_q,payload){
-   calls.push(method);
+   calls.push(method);attemptTimes.push(clock);
    if(limited)throw Object.assign(new Error("RESOURCE_EXHAUSTED"),{name:"BaleRpcError",code:8});
    if(method==="LoadDialogs")return {dialogs:[{peer:{type:2,id:100},ex_info:{ex_peer_type:2},sort_date:date},{peer:{type:2,id:200},ex_info:{ex_peer_type:3},sort_date:date-1},{peer:{type:2,id:999},ex_info:{ex_peer_type:2},sort_date:date-2}],group_peers:[{group_id:100,access_hash:"7"},{group_id:200,access_hash:"8"},{group_id:999,access_hash:"9"}]};
    if(method==="GetFullGroup")return {full_group:{id:200,is_member:{value:true}}};
@@ -21,7 +21,7 @@ function fixture(opts={}){
   }
  }
  const b=new Backend({owner,token:"test"},policy,WS,{...opts,now:()=>clock});
- return {b,calls,advance:ms=>clock+=ms,edit:()=>{historyText="edited";b.ws.emit("update",{update:{composed_update:{message:{}}}});},limit:()=>limited=true};
+ return {b,calls,attemptTimes,starts:()=>starts,advance:ms=>clock+=ms,push:(type,id)=>b.ws.emit("update",{update:{composed_update:{message:{peer:{type,id}}}}}),edit:()=>{historyText="edited";b.ws.emit("update",{update:{composed_update:{message:{peer:{type:2,id:100}}}}});},limit:()=>limited=true};
 }
 test("shared approved dialog scan serves group and channel without another LoadDialogs",async()=>{
  const f=fixture();const g=await f.b.group("school",{cached:true});
@@ -74,8 +74,58 @@ test("bounded memory cache evicts and expires without disk",()=>{
 });
 test("startup delay and failed access do not cause repeated monitor probes",async()=>{
  let now=date,calls=0;const m=new EventMonitor(policy,{now:()=>now,startupDelayMs:60000});
- const b={ready:true,group:async()=>{calls++;throw Error("failure");}};
+ const b={ready:false,group:async()=>{calls++;throw Error("failure");}};
  await m.flush(b);assert.equal(calls,0);now+=60000;await m.flush(b);assert.equal(calls,1);
  for(let i=0;i<60;i++){now+=1000;await m.flush(b);}assert.equal(calls,1);
  now+=60000;await m.flush(b);assert.equal(calls,2);
+});
+
+test("busy group invalidation preserves channel membership, shared dialogs and sender names; other peers preserve group history",async()=>{
+ const f=fixture(),g=await f.b.group("school",{cached:true});
+ await f.b.channel("news",{cached:true});await f.b.cachedHistory(g,1,date+1);
+ const scan=f.b.dialogScan,channelUntil=f.b.channelVerifiedUntil;
+ assert.equal(f.b.connectionStatus().cache.senderNames.entries,1);
+ for(let i=0;i<50;i++){f.push(2,200);f.push(1,100);f.push(2,999);}
+ assert.equal((await f.b.cachedHistory(g,1,date+1)).cache.source,"memory");
+ for(let i=0;i<50;i++)f.push(2,100);
+ assert.equal(f.b.dialogScan,scan);assert.equal(f.b.channelVerifiedUntil,channelUntil);
+ assert.equal(f.b.connectionStatus().cache.senderNames.entries,1);
+ assert.equal(f.b.connectionStatus().cache.groupRows.entries,0);
+ assert.equal(f.b.connectionStatus().cache.historySnapshots.entries,0);
+ await f.b.group("school",{cached:true});await f.b.channel("news",{cached:true});
+ assert.equal(f.calls.filter(m=>m==="LoadDialogs").length,1);
+ assert.equal(f.calls.filter(m=>m==="GetFullGroup").length,1);
+ assert.equal((await f.b.cachedHistory(g,1,date+1)).cache.source,"live");
+ // Unknown update types fail closed; they could signal a membership change.
+ f.b.ws.emit("update",{update:{composed_update:{}}});
+ assert.equal(f.b.dialogScan,null);assert.equal(f.b.channelVerifiedUntil,0);
+ assert.equal(f.b.connectionStatus().cache.historySnapshots.entries,0);
+});
+test("concurrent RPCs share one paced rolling budget across all callers",async()=>{
+ let f;f=fixture({rpcGapMs:750,rpcWindowLimit:3,rpcSleep:async ms=>f.advance(ms)});
+ const rpc=()=>f.b.rpc("bale.messaging.v2.Messaging","LoadDialogs","LoadDialogs","LoadDialogs",{});
+ await Promise.all([rpc(),rpc(),rpc()]);
+ assert.deepEqual(f.attemptTimes,[date,date+750,date+1500]);assert.equal(f.starts(),1);
+ await assert.rejects(rpc(),/BALE_LOCAL_RPC_BUDGET/);
+ assert.equal(f.calls.length,3);assert.equal(f.b.canAttempt(),false);
+ assert.equal(f.b.connectionStatus().rateLimit,null);
+ f.advance(58500);await rpc();assert.equal(f.calls.length,4);
+ assert.equal(f.b.connectionStatus().rpcLimiter.used,3);
+});
+test("one recovery RPC after cooldown; rejected probe persists third-strike hold through restart",async()=>{
+ let saved;const f=fixture({rateLimit:{lastAt:date-1800000,until:date,strikes:2,rpcCode:8,method:"LoadDialogs"},persistRateLimit:v=>{saved=JSON.parse(JSON.stringify(v));}});
+ f.limit();const rpc=()=>f.b.rpc("bale.messaging.v2.Messaging","LoadDialogs","LoadDialogs","LoadDialogs",{});
+ const results=await Promise.allSettled(Array.from({length:8},rpc));
+ assert.equal(results.every(r=>r.status==="rejected"),true);
+ assert.equal(f.calls.length,1);assert.equal(f.starts(),1);
+ assert.equal(saved.strikes,3);assert.equal(saved.until-date,3600000);assert.equal(saved.manualHold,true);
+ let resumed;const restored=fixture({rateLimit:JSON.parse(JSON.stringify(saved)),persistRateLimit:v=>{resumed=JSON.parse(JSON.stringify(v));}});
+ await assert.rejects(restored.b.group("school"),/BALE_RECONNECT_BACKOFF/);
+ restored.advance(3600000);
+ for(let i=0;i<10;i++)await assert.rejects(restored.b.group("school"),/BALE_RPC_MANUAL_HOLD/);
+ assert.equal(restored.calls.length,0);assert.equal(restored.starts(),0);
+ restored.b.resumeRateLimit();assert.equal(resumed.manualHold,false);
+ assert.equal(restored.calls.length,0);assert.equal(resumed.strikes,3);
+ const restarted=fixture({rateLimit:resumed});restarted.advance(3600000);
+ assert.equal(restarted.b.canAttempt(),true);await restarted.b.group("school");assert.equal(restarted.calls.length,1);
 });

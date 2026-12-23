@@ -132,7 +132,7 @@ export class WebhookEvents{
   if(!sub){this.queue.splice(index,1);return;}
   // Recheck the enrolled group before every delivery, including retries.
   this.trace?.mark(q.event.eventId,"webhookAccessStartedAt");
-  try{await checkAccess(sub.alias);}catch(e){if(/^(?:BALE_RECONNECT_BACKOFF|BALE_CONNECTION_FAILED|BALE_RPC_FAILED_LOADDIALOGS|BALE_RPC_FAILED_GETFULLGROUP)$/.test(e?.code??"")){this.lastError="temporary_access_check_failure";q.next=this.now()+5000;return;}this.lastError="group_access_unverified";this.queue.splice(index,1);this.dropped++;return;}
+  try{await checkAccess(sub.alias);}catch(e){if(/^(?:BALE_RECONNECT_BACKOFF|BALE_CONNECTION_FAILED|BALE_RPC_FAILED_LOADDIALOGS|BALE_RPC_FAILED_GETFULLGROUP|BALE_LOCAL_RPC_BUDGET|BALE_LOCAL_RPC_BUSY)$/.test(e?.code??"")){this.lastError="temporary_access_check_failure";q.next=this.now()+5000;return;}this.lastError="group_access_unverified";this.queue.splice(index,1);this.dropped++;return;}
   if(sub.expires<=this.now()){this.queue.splice(index,1);return;}
   const body=JSON.stringify(q.event);let status=0;this.trace?.webhookStart(q.event.eventId);
   try{const response=await this.post(sub.url,signedHeaders(sub,q.event.eventId,body,this.now()),body,this.policy.eventCallbackHost);status=response.status;}catch(e){this.lastError=e instanceof EventError?e.reason:"network_error";}

@@ -1,5 +1,6 @@
 import {randomBytes} from "node:crypto";
 import {BoundedCache,DIALOG_TTL_MS,MESSAGE_TTL_MS} from "./memory-cache.mjs";
+import {RpcLimiter} from "./rpc-limiter.mjs";
 import {isRateLimited,safeRpcCode,safeMethod,loadRateLimit,recordRateLimit,rateLimitStatus} from "./rpc-recovery.mjs";
 import {imageEligibility} from "./image-media.mjs";
 import {mentionMatches} from "./mentions.mjs";
@@ -10,13 +11,23 @@ const messaging="bale.messaging.v2.Messaging", abacus="bale.abacus.v1.Abacus";
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function timeout(p,ms){let timer;try{return await Promise.race([p,new Promise((_,rej)=>{timer=setTimeout(()=>rej(new SafeError("CONNECTION_TIMEOUT")),ms);})]);}finally{clearTimeout(timer);}}
 export class Backend{
- constructor(session,policy,WebSocketConnection,{now=Date.now,rateLimit=null,persistRateLimit=()=>{},rpcGapMs=0}={}){this.rateLimit=loadRateLimit(rateLimit);this.persistRateLimit=persistRateLimit;this.session=session;this.policy=policy;this.WS=WebSocketConnection;this.ws=null;this.ready=false;this.verified=false;this.now=now;this.failures=0;this.nextAttemptAt=0;this.lastFailure=null;this.lastSuccessAt=null;this.reloginRequired=false;this.opening=null;this.dialogScan=null;this.channelVerifiedUntil=0;this.cacheEpoch=0;this.messageCache=new BoundedCache({now,maxEntries:200});this.historyCache=new BoundedCache({now,maxEntries:4});this.rpcCounts=Object.create(null);this.dialogCacheHits=0;this.dialogCacheMisses=0;this.rpcGapMs=rpcGapMs;this.lastRpcAttemptAt=null;this.nameCache=new BoundedCache({now,ttl:DIALOG_TTL_MS,maxEntries:200,maxBytes:65536});}
- connectionStatus(){return {transportOpen:this.ready,accountVerified:this.ready&&this.verified,lastSuccessfulRpcAt:this.lastSuccessAt===null?null:new Date(this.lastSuccessAt).toISOString(),consecutiveFailures:this.failures,lastFailure:this.lastFailure,reloginRequired:this.reloginRequired,retryAt:this.retryDeadline()>this.now()?new Date(this.retryDeadline()).toISOString():null,rateLimit:rateLimitStatus(this.rateLimit,this.now()),cache:{storage:"memory_only",dialogTtlMs:DIALOG_TTL_MS,dialogHits:this.dialogCacheHits,dialogMisses:this.dialogCacheMisses,groupRows:this.messageCache.status(),historySnapshots:this.historyCache.status(),senderNames:this.nameCache.status()},rpcGapMs:this.rpcGapMs,rpcCounts:structuredClone(this.rpcCounts)};}
+ constructor(session,policy,WebSocketConnection,{now=Date.now,rateLimit=null,persistRateLimit=()=>{},rpcGapMs=0,rpcWindowLimit=0,rpcSleep=sleep}={}){this.rateLimit=loadRateLimit(rateLimit);this.persistRateLimit=persistRateLimit;this.session=session;this.policy=policy;this.WS=WebSocketConnection;this.ws=null;this.ready=false;this.verified=false;this.now=now;this.failures=0;this.nextAttemptAt=0;this.lastFailure=null;this.lastSuccessAt=null;this.reloginRequired=false;this.opening=null;this.dialogScan=null;this.channelVerifiedUntil=0;this.cacheEpoch=0;this.messageCache=new BoundedCache({now,maxEntries:200});this.historyCache=new BoundedCache({now,maxEntries:4});this.rpcCounts=Object.create(null);this.dialogCacheHits=0;this.dialogCacheMisses=0;this.rpcGapMs=rpcGapMs;this.limiter=new RpcLimiter({now,gapMs:rpcGapMs,maxRequests:rpcWindowLimit,sleep:rpcSleep});this.nameCache=new BoundedCache({now,ttl:DIALOG_TTL_MS,maxEntries:200,maxBytes:65536});}
+ connectionStatus(){return {transportOpen:this.ready,accountVerified:this.ready&&this.verified,lastSuccessfulRpcAt:this.lastSuccessAt===null?null:new Date(this.lastSuccessAt).toISOString(),consecutiveFailures:this.failures,lastFailure:this.lastFailure,reloginRequired:this.reloginRequired,retryAt:this.retryDeadline()>this.now()?new Date(this.retryDeadline()).toISOString():null,rateLimit:rateLimitStatus(this.rateLimit,this.now()),cache:{storage:"memory_only",dialogTtlMs:DIALOG_TTL_MS,dialogHits:this.dialogCacheHits,dialogMisses:this.dialogCacheMisses,groupRows:this.messageCache.status(),historySnapshots:this.historyCache.status(),senderNames:this.nameCache.status()},rpcGapMs:this.rpcGapMs,rpcLimiter:this.limiter.status(),rpcCounts:structuredClone(this.rpcCounts)};}
  retryDeadline(){return Math.max(this.nextAttemptAt,this.rateLimit?.until??0);}
- canAttempt(){return !this.reloginRequired&&!this.rateLimit?.manualHold&&this.now()>=this.retryDeadline();}
+ canAttempt(){return !this.reloginRequired&&!this.rateLimit?.manualHold&&this.now()>=this.retryDeadline()&&this.limiter.retryAt()<=this.now();}
  checkConnection(){requireThat(!this.reloginRequired,"BALE_RELOGIN_REQUIRED");requireThat(this.now()>=this.retryDeadline(),"BALE_RECONNECT_BACKOFF");requireThat(!this.rateLimit?.manualHold,"BALE_RPC_MANUAL_HOLD");}
  invalidateMessages(){this.cacheEpoch++;this.messageCache.clear();this.historyCache.clear();}
  invalidateCaches(){this.invalidateMessages();this.dialogScan=null;this.channelVerifiedUntil=0;this.nameCache.clear();}
+ // Only the enrolled group has cached history. A well-formed message push
+ // from any other peer cannot evict it or any verified dialog metadata.
+ // Unknown/non-message updates may be edits, deletions or membership changes:
+ // fail closed rather than assume a schema the pinned SDK has not verified.
+ invalidateUpdate(update){
+  const m=update?.update?.composed_update?.message;
+  let peer;try{if(m&&[1,2].includes(Number(m.peer?.type)))peer={type:Number(m.peer.type),id:id(m.peer.id)};}catch{}
+  if(!peer){this.invalidateCaches();return;}
+  if(peer.type===2&&peer.id===this.policy.groupId)this.invalidateMessages();
+ }
  pruneCaches(){this.messageCache.prune();this.historyCache.prune();this.nameCache.prune();if(this.dialogScan&&this.dialogScan.expires<=this.now()){this.dialogScan=null;this.channelVerifiedUntil=0;}}
  resumeRateLimit(){requireThat(!this.reloginRequired,"BALE_RELOGIN_REQUIRED");requireThat(this.now()>=this.retryDeadline(),"BALE_RECONNECT_BACKOFF");if(this.rateLimit?.manualHold){this.rateLimit={...this.rateLimit,manualHold:false};this.persistRateLimit(this.rateLimit);}return this.connectionStatus();}
  countRpc(method,field){const key=safeMethod(method)??"unknown";const row=this.rpcCounts[key]??(this.rpcCounts[key]={attempted:0,succeeded:0,failed:0});row[field]++;}
@@ -48,18 +59,21 @@ export class Backend{
   await this.close();
   const ws=new this.WS(this.session.token,{timeoutSeconds:15});
   this.ws=ws;
-  ws.on("update",update=>{if(this.ws!==ws)return;this.invalidateMessages();if(!update?.update?.composed_update?.message){this.dialogScan=null;this.channelVerifiedUntil=0;this.nameCache.clear();}if(this.onUpdate)try{this.onUpdate(update);}catch{}});
+  ws.on("update",update=>{if(this.ws!==ws)return;this.invalidateUpdate(update);if(this.onUpdate)try{this.onUpdate(update);}catch{}});
   const disconnected=e=>{if(this.ws!==ws)return;const wasReady=this.ready;this.ready=false;this.verified=false;if(wasReady){const kind=this.failureKind(e);this.recordFailure(kind,null,e);if(kind==="rate_limit"||kind==="authentication")void this.close();}};
   ws.on("error",disconnected);ws.on("close",()=>disconnected());
   try{await timeout(ws.start(),20000);requireThat(this.ws===ws,"BALE_CONNECTION_FAILED");this.ready=true;}
   catch(e){this.recordFailure(this.failureKind(e),null,e);await this.close();throw new SafeError(this.reloginRequired?"BALE_RELOGIN_REQUIRED":"BALE_CONNECTION_FAILED");}
  }
  async close(){this.invalidateCaches();const ws=this.ws;this.ws=null;this.ready=false;this.verified=false;if(ws)await timeout(ws.stop(),1500).catch(()=>{});}
- async rpc(service,method,request,response,payload){
-  await this.open();this.checkConnection();const ws=this.ws;
-  const wait=this.lastRpcAttemptAt===null?0:this.rpcGapMs-(this.now()-this.lastRpcAttemptAt);
-  if(wait>0)await sleep(wait);
-  this.checkConnection();requireThat(this.ws===ws&&this.ready,"BALE_CONNECTION_FAILED");this.lastRpcAttemptAt=this.now();
+ rpc(service,method,request,response,payload){
+  return this.limiter.run(()=>this.rpcOnce(service,method,request,response,payload),code=>new SafeError(code));
+ }
+ async rpcOnce(service,method,request,response,payload){
+  this.checkConnection();this.limiter.check(code=>new SafeError(code));
+  await this.open();const ws=this.ws;
+  await this.limiter.beforeAttempt(()=>this.checkConnection(),code=>new SafeError(code));
+  requireThat(this.ws===ws&&this.ready,"BALE_CONNECTION_FAILED");this.limiter.markAttempt();
   if(!/^(?:Load|Get)/.test(method))this.invalidateCaches();
   this.countRpc(method,"attempted");
   try{
@@ -96,7 +110,7 @@ export class Backend{
  // LoadDialogs responses or unapproved candidates. Continue the same pagination
  // for another approved source rather than loading the first page again.
  async approvedDialog(kind,targetId){
-  this.checkConnection();await this.open();
+  this.checkConnection();if(!this.ready)this.limiter.check(code=>new SafeError(code));await this.open();
   const allowed={group:new Set([this.policy.groupId]),channel:new Set(this.policy.channel?[this.policy.channel.id]:[]),private:new Set((this.policy.privateChats??[]).map(p=>p.id))};
   requireThat(allowed[kind]?.has(targetId),"GROUP_NOT_APPROVED");
   if(!this.dialogScan||this.dialogScan.expires<=this.now()){

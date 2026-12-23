@@ -1,5 +1,4 @@
 import {createHash} from "node:crypto";
-import {IDLE_CHECK_MS} from "./rpc-recovery.mjs";
 import {resolveReplyTrigger} from "./reply-trigger.mjs";
 import {inspectImage,IMAGE_LIMIT} from "./image-media.mjs";
 import {contentMetadata} from "./enrichment.mjs";
@@ -11,8 +10,8 @@ export const eventDefinition={
  payloadSchema:{type:"object",properties:{alias:{type:"string"},messageRef:{type:"string"},senderName:{type:["string","null"]},text:{type:"string"},sourceKind:{type:"string",enum:["channel","private"]},contentKind:{type:"string"},replyTrigger:{type:"string",enum:["name","reply_to_account","none"]},image:{type:"object",properties:{mimeType:{type:"string",enum:["image/jpeg","image/png","image/webp"]},sizeBytes:{type:"integer",minimum:1,maximum:IMAGE_LIMIT-1}},required:["mimeType","sizeBytes"],additionalProperties:false}},required:["alias","messageRef","senderName","text"],additionalProperties:false}
 };
 export class EventMonitor{
- constructor(policy,{trace=null,now=Date.now,startupDelayMs=0,hash=s=>createHash("sha256").update(s).digest("hex")}={}){
-  this.policy=policy;this.trace=trace;this.now=now;this.hash=hash;this.started=now();this.pending=new Map();this.retries=new Map();this.seen=new Map();this.events=[];this.dropped=0;this.errors=0;this.verified=0;this.lastCheck=null;this.startupAt=this.started+startupDelayMs;this.nextAccessAt=0;this.active=true;
+ constructor(policy,{trace=null,now=Date.now,startupDelayMs=0,connectWhenIdle=true,hash=s=>createHash("sha256").update(s).digest("hex")}={}){
+  this.policy=policy;this.trace=trace;this.now=now;this.hash=hash;this.started=now();this.pending=new Map();this.retries=new Map();this.seen=new Map();this.events=[];this.dropped=0;this.errors=0;this.verified=0;this.lastCheck=null;this.startupAt=this.started+startupDelayMs;this.connectWhenIdle=connectWhenIdle;this.nextAccessAt=0;this.active=true;
  }
  prune(){const cutoff=this.now()-TTL;for(const [k,v] of this.seen)if(v<cutoff)this.seen.delete(k);for(const [k,v] of this.pending)if(v<cutoff){this.pending.delete(k);this.retries.delete(k);this.dropped++;}this.events=this.events.filter(e=>Date.parse(e.timestamp)>=cutoff);}
  ingest(update){
@@ -33,7 +32,7 @@ export class EventMonitor{
   this.prune();if(backend.canAttempt?.()===false||this.now()<this.startupAt||this.now()<this.nextAccessAt)return;
   // Only process references observed on the native update stream. No historical replay.
   const due=[...this.pending.keys()].filter(ref=>(this.retries.get(ref)?.nextAt??0)<=this.now());
-  if(!due.length&&backend.ready&&this.lastCheck!==null&&this.now()-this.lastCheck<IDLE_CHECK_MS)return;
+  if(!due.length&&(backend.ready||!this.connectWhenIdle))return;
   let g;try{g=await backend.group(this.policy.alias);requireThat(g.id===this.policy.groupId,"GROUP_NOT_APPROVED");this.lastCheck=this.now();}
   catch{this.errors++;this.nextAccessAt=this.now()+120000;return;}
   if(!this.pending.size)return;
@@ -63,7 +62,7 @@ export class EventMonitor{
     if(this.onEvent)this.onEvent(event);
    }catch(e){
     this.trace?.verificationOutcome?.(this.eventId(ref),e?.code==="MESSAGE_NOT_FOUND_IN_GROUP"?"history_message_not_found":"verification_error");this.errors++;
-    const retryable=/^(?:MESSAGE_NOT_FOUND_IN_GROUP|BALE_RPC_FAILED_LOADHISTORY|BALE_CONNECTION_FAILED|BALE_RECONNECT_BACKOFF)$/.test(e?.code??"");
+    const retryable=/^(?:MESSAGE_NOT_FOUND_IN_GROUP|BALE_RPC_FAILED_LOADHISTORY|BALE_CONNECTION_FAILED|BALE_RECONNECT_BACKOFF|BALE_LOCAL_RPC_BUDGET|BALE_LOCAL_RPC_BUSY)$/.test(e?.code??"");
     if(retryable&&previous<3&&receivedAt>=this.now()-TTL&&this.active){this.pending.set(ref,receivedAt);this.retries.set(ref,{attempts:previous+1,nextAt:this.now()+1000*2**previous});}
     else this.dropped++;
    }

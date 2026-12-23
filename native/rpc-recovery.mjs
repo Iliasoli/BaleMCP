@@ -1,6 +1,6 @@
 // Persist only rate-limit metadata. No tokens, IDs, response messages or payloads.
 import {requireThat} from "./policy.mjs";
-export const RATE_MIN_MS=15*60*1000,RATE_MAX_MS=2*60*60*1000,RATE_STRIKE_WINDOW_MS=24*60*60*1000,IDLE_CHECK_MS=300000;
+export const RATE_MIN_MS=15*60*1000,RATE_MAX_MS=2*60*60*1000,RATE_STRIKE_WINDOW_MS=24*60*60*1000;
 export function isRateLimited(error){
  const e=error??{},message=typeof e.message==="string"?e.message.slice(0,512):"";
  return (e.name==="BaleRpcError"&&e.code===8)||/rate[ _-]?limit|too[ _-]?many[ _-]?requests|resource[ _-]?exhausted|flood[ _-]?wait/i.test(message);

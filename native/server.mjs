@@ -166,7 +166,7 @@ async function login(){
  }catch(e){if(state&&isRateLimited(e)){state.rpcRateLimit=recordRateLimit(state.rpcRateLimit,Date.now(),stage,e);save();throw new SafeError("BALE_RATE_LIMITED");}if(e instanceof SafeError)throw e;throw new SafeError(authFailure(stage,e));}
  finally{await c.disconnect().catch(()=>{});}
 }
-function instance(s,p){return new Backend(s,p,sdk().WS,{rpcGapMs:750,rateLimit:state?.rpcRateLimit??null,persistRateLimit:value=>{if(state){state.rpcRateLimit=value;save();}}});}
+function instance(s,p){return new Backend(s,p,sdk().WS,{rpcGapMs:750,rpcWindowLimit:30,rateLimit:state?.rpcRateLimit??null,persistRateLimit:value=>{if(state){state.rpcRateLimit=value;save();}}});}
 async function enroll(){
  requireThat(!existsSync(statePath),"ALREADY_ENROLLED_USE_RELOGIN");
  const session=await login();
@@ -454,7 +454,7 @@ function checkArgs(name,a){
  for(const [k,v] of Object.entries(a)){
   const rule=s.properties[k];if(rule.type==="string"){requireThat(typeof v==="string"&&(!rule.pattern||new RegExp(rule.pattern).test(v))&&(rule.minLength===undefined||v.length>=rule.minLength)&&(rule.maxLength===undefined||v.length<=rule.maxLength),"INVALID_ARGUMENTS");}
   if(rule.type==="integer")requireThat(Number.isSafeInteger(v)&&v>=(rule.minimum??-Infinity)&&v<=(rule.maximum??Infinity),"INVALID_ARGUMENTS");
-  if(rule.type==="boolean")requireThat(v===true,"INVALID_ARGUMENTS");
+  if(rule.type==="boolean")requireThat(k==="fresh"?typeof v==="boolean":v===true,"INVALID_ARGUMENTS");
  }
 }
 async function call(name,a,replyTrace=null){
@@ -688,10 +688,10 @@ async function serve(httpMode=false){
  let monitorTimer=null,queueTimer=null,queueScheduled=false,scheduled=false,closing=false;
  if(state.policy.eventMonitor){
   monitor=new EventMonitor(state.policy,{trace:latency,startupDelayMs:60000});if(webhooks)monitor.onEvent=event=>webhooks.enqueue(event);
-  if(state.policy.channel){channelMonitor=new EventMonitor({alias:state.policy.channel.alias,groupId:state.policy.channel.id,owner:state.policy.owner,channelOnly:true,eventImages:state.policy.channel.images===true},{trace:latency,startupDelayMs:90000});if(webhooks)channelMonitor.onEvent=event=>webhooks.enqueue(event);}
-  for(const p of state.policy.privateChats){const m=new EventMonitor({alias:p.alias,groupId:p.id,owner:state.policy.owner,privateOnly:true,eventImages:false},{trace:latency,startupDelayMs:120000+30000*privateMonitors.size});if(webhooks)m.onEvent=e=>webhooks.enqueue(e);privateMonitors.set(p.alias,m);}
+  if(state.policy.channel){channelMonitor=new EventMonitor({alias:state.policy.channel.alias,groupId:state.policy.channel.id,owner:state.policy.owner,channelOnly:true,eventImages:state.policy.channel.images===true},{trace:latency,startupDelayMs:90000,connectWhenIdle:false});if(webhooks)channelMonitor.onEvent=event=>webhooks.enqueue(event);}
+  for(const p of state.policy.privateChats){const m=new EventMonitor({alias:p.alias,groupId:p.id,owner:state.policy.owner,privateOnly:true,eventImages:false},{trace:latency,startupDelayMs:120000+30000*privateMonitors.size,connectWhenIdle:false});if(webhooks)m.onEvent=e=>webhooks.enqueue(e);privateMonitors.set(p.alias,m);}
   backend.onUpdate=u=>{monitor.ingest(u);channelMonitor?.ingest(u);for(const m of privateMonitors.values())m.ingest(u);};
-  const tick=()=>{if(closing||scheduled||!monitor.active)return;scheduled=true;const run=serial.then(async()=>{if(!backend.canAttempt())return;await monitor.flush({get ready(){return backend.ready;},canAttempt:()=>backend.canAttempt(),group:alias=>backend.group(alias,{cached:true}),target:(g,ref,names=true)=>backend.cachedTarget(g,ref,names)});if(channelMonitor?.active&&backend.canAttempt())await channelMonitor.flush({get ready(){return backend.ready;},canAttempt:()=>backend.canAttempt(),group:alias=>backend.channel(alias,{cached:true}),target:(g,ref)=>backend.target(g,ref,false)});for(const m of privateMonitors.values())if(m.active&&backend.canAttempt())await m.flush({get ready(){return backend.ready;},canAttempt:()=>backend.canAttempt(),group:alias=>backend.privateDialog(alias,{cached:true}),target:(g,ref)=>backend.target(g,ref,false)});if(webhooks&&monitor.active&&backend.canAttempt())await webhooks.tick(checkAccess);});serial=run.catch(()=>{}).finally(()=>{scheduled=false;});};
+  const tick=()=>{if(closing||scheduled||!monitor.active)return;scheduled=true;const run=serial.then(async()=>{if(!backend.canAttempt())return;await monitor.flush({get ready(){return backend.ready&&backend.verified;},canAttempt:()=>backend.canAttempt(),group:alias=>backend.group(alias,{cached:true}),target:(g,ref,names=true)=>backend.cachedTarget(g,ref,names)});if(backend.ready&&backend.verified&&channelMonitor?.active&&backend.canAttempt())await channelMonitor.flush({get ready(){return backend.ready;},canAttempt:()=>backend.canAttempt(),group:alias=>backend.channel(alias,{cached:true}),target:(g,ref)=>backend.target(g,ref,false)});for(const m of privateMonitors.values())if(backend.ready&&backend.verified&&m.active&&backend.canAttempt())await m.flush({get ready(){return backend.ready;},canAttempt:()=>backend.canAttempt(),group:alias=>backend.privateDialog(alias,{cached:true}),target:(g,ref)=>backend.target(g,ref,false)});if(backend.ready&&backend.verified&&webhooks&&monitor.active&&backend.canAttempt())await webhooks.tick(checkAccess);});serial=run.catch(()=>{}).finally(()=>{scheduled=false;});};
   monitorTimer=setInterval(tick,EVENT_TICK_MS);monitorTimer.unref();tick();
  }
  const tickQueue=()=>{
@@ -716,7 +716,7 @@ async function serve(httpMode=false){
     latency.finish(replyTrace,value?.status);
     if(r.params.name==="bale_read_event_image")return {content:[{type:"text",text:JSON.stringify(value.metadata)},value.image]};
     return {content:[{type:"text",text:JSON.stringify(value)}]};}
-   catch(e){const code=errorCode(e);latency.finish(replyTrace,code);let autoReplyBackoffUntil=null;if(r.params.name==="bale_reply_event"&&autoFailureNeedsBackoff(code))autoReplyBackoffUntil=pauseAutoReplies();return {isError:true,content:[{type:"text",text:JSON.stringify({error:code,...(/^(?:BALE_RPC_FAILED_|BALE_CONNECTION_FAILED$|BALE_RECONNECT_BACKOFF$|BALE_RELOGIN_REQUIRED$|BALE_RPC_MANUAL_HOLD$|BALE_RATE_LIMITED$)/.test(code)?{connection:backend.connectionStatus()}:{}),...(autoReplyBackoffUntil?{autoReplyBackoffUntil}:{})})}]};}
+   catch(e){const code=errorCode(e);latency.finish(replyTrace,code);let autoReplyBackoffUntil=null;if(r.params.name==="bale_reply_event"&&autoFailureNeedsBackoff(code))autoReplyBackoffUntil=pauseAutoReplies();return {isError:true,content:[{type:"text",text:JSON.stringify({error:code,...(/^(?:BALE_RPC_FAILED_|BALE_CONNECTION_FAILED$|BALE_RECONNECT_BACKOFF$|BALE_RELOGIN_REQUIRED$|BALE_RPC_MANUAL_HOLD$|BALE_LOCAL_RPC_BUDGET$|BALE_LOCAL_RPC_BUSY$|BALE_RATE_LIMITED$)/.test(code)?{connection:backend.connectionStatus()}:{}),...(autoReplyBackoffUntil?{autoReplyBackoffUntil}:{})})}]};}
   });
   serial=run.then(()=>{},()=>{});return run;
  });
@@ -752,4 +752,4 @@ try{
   try{if(cli==="--enroll")await enroll();else if(cli==="--relogin")await relogin();else await configure();}
   finally{await backend?.close();release();}
  }
-}catch(e){const code=errorCode(e);say("BaleMCP Native: "+code);if(/^(?:BALE_RPC_FAILED_|BALE_CONNECTION_FAILED$|BALE_RECONNECT_BACKOFF$|BALE_RELOGIN_REQUIRED$|BALE_RPC_MANUAL_HOLD$|BALE_RATE_LIMITED$)/.test(code)&&backend){if(state?.rpcRateLimit&&code==="BALE_RATE_LIMITED")say(JSON.stringify({rateLimit:state.rpcRateLimit,retryAt:new Date(state.rpcRateLimit.until).toISOString()},null,2));else say(JSON.stringify(backend.connectionStatus(),null,2));}await backend?.close().catch(()=>{});release();process.exitCode=1;}
+}catch(e){const code=errorCode(e);say("BaleMCP Native: "+code);if(/^(?:BALE_RPC_FAILED_|BALE_CONNECTION_FAILED$|BALE_RECONNECT_BACKOFF$|BALE_RELOGIN_REQUIRED$|BALE_RPC_MANUAL_HOLD$|BALE_LOCAL_RPC_BUDGET$|BALE_LOCAL_RPC_BUSY$|BALE_RATE_LIMITED$)/.test(code)&&backend){if(state?.rpcRateLimit&&code==="BALE_RATE_LIMITED")say(JSON.stringify({rateLimit:state.rpcRateLimit,retryAt:new Date(state.rpcRateLimit.until).toISOString()},null,2));else say(JSON.stringify(backend.connectionStatus(),null,2));}await backend?.close().catch(()=>{});release();process.exitCode=1;}

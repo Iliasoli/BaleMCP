@@ -38,12 +38,12 @@ Other features include scoped member lookup, reactions, pinned messages, message
 
 ## V2.6.0 — low-RPC cache and recovery candidate
 
-- Shared, scoped dialog discovery: group, channel and enrolled private sources reuse the same paginated LoadDialogs scan for up to 120 seconds. Only approved peers are retained. Channel membership is positively verified before use and at expiry. Explicit writes and moderation still use fresh live group/target verification.
-- Bounded RAM cache: up to 200 verified group history rows (2 MiB estimated serialized data), four read snapshots (2 MiB), and 200 observed sender names (64 KiB). Message data expires after 15 seconds and is invalidated on updates, writes, disconnects and failures; sender names expire after 120 seconds. No SQLite, disk history, replay or private/channel message cache. Actual heap use varies.
+- Shared, scoped dialog discovery: group, channel and enrolled private sources reuse the same paginated LoadDialogs scan for up to 120 seconds. Only approved peers are retained. Channel membership is positively verified on first use and again on use after expiry. Explicit writes and moderation still use fresh live group/target verification.
+- Bounded RAM cache: up to 200 verified group history rows (2 MiB estimated serialized data), four read snapshots (2 MiB), and 200 observed sender names (64 KiB). Message data expires after 15 seconds. Valid message pushes invalidate only the affected enrolled group's rows and snapshots, not other peers, dialog metadata or sender names. Unrecognized update types, writes, disconnects and failures conservatively clear all caches. Sender names expire after 120 seconds. No SQLite, disk history, replay or private/channel message cache. Actual heap use varies.
 - Recent/history reads return cache.source (memory or live), asOf and maxAgeMs. Pass fresh:true to force a live read. Cached rows are never used for write authorization, image retrieval or send/delete verification.
-- Production RPCs are spaced by at least 750 ms within the serialized server path. Group monitor startup is delayed 60 seconds, channel 90 seconds, private sources 120 seconds plus 30 seconds per source. Idle checks run every five minutes; failed monitor access waits two minutes before another probe. Startup delays and reconnect gaps may miss incoming events; there is no historical replay.
+- One backend-wide FIFO permits one actual RPC in flight, spaces attempts by at least 750 ms and caps attempts at 30 per rolling minute (32 pending maximum). This is a local safety budget, not a known Bale quota; local budget refusals do not count as upstream strikes. Group monitor startup is delayed 60 seconds, channel 90 seconds, private sources 120 seconds plus 30 seconds per source. Healthy idle monitors perform no periodic LoadDialogs calls. Only the primary monitor establishes/reestablishes an idle connection; secondary monitors wait for events and a verified shared connection. Expired dialog metadata refreshes on demand. Failed monitor access waits two minutes before another probe. Startup delays and reconnect gaps may miss incoming events; there is no historical replay.
 - On a confirmed rate limit, close transport, invalidate caches, preserve cooldown metadata and stop active queues. At the third strike within 24 hours a persistent manual hold blocks all network RPCs even after the local deadline. Existing third-or-higher strike state migrates to held on loading.
-- Inspect connection.cache and connection.rpcCounts using local status or bale_event_status. Counts represent actual SDK RPC request attempts/success/failure, not WebSocket keepalives or refused local operations. Counters reset at restart. No message payloads or credentials are included.
+- Inspect connection.cache, connection.rpcLimiter and connection.rpcCounts using local status or bale_event_status. Counts represent actual SDK RPC request attempts/success/failure, not WebSocket keepalives or refused local operations. Counters reset at restart. No message payloads or credentials are included.
 
 ### Recover from an existing third strike
 
@@ -59,7 +59,7 @@ node server.mjs --check
 
 If the check succeeds, start HTTP and the tunnel once. The monitor has a built-in startup grace period. Do not immediately run additional live checks. If RPC code 8 occurs again, stop and respect the new cooldown/hold. Resume preserves strike history; it is not an upstream rate-limit reset.
 
-**Validation:** six new mock regression cases and updated recovery/idle expectations. Full native suite and live verification are required before production use. This candidate retains all 50 tools and does not alter the Gem branch.
+**Validation:** nine new mock regression cases and updated recovery/idle expectations. Full native suite and live verification are required before production use. This candidate retains all 50 tools and does not alter the Gem branch.
 
 ## V2.5.0 — addressed-only Dot replies
 
@@ -86,7 +86,7 @@ The observed Bale RPC code `8` and explicit rate-limit errors now trigger persis
 | Third | 60 minutes |
 | Fourth and later | Up to 120 minutes |
 
-These are local safety intervals, **not an official Bale rate-limit duration**. Restarting the process, running `--check` or requesting `--relogin` cannot reset an active saved cooldown. V2.6 increases idle checks to five minutes and shares scoped dialog lookups. The existing SDK sends keepalive frames every 15 seconds. There is no inactivity logout.
+These are local safety intervals, **not an official Bale rate-limit duration**. Restarting the process, running `--check` or requesting `--relogin` cannot reset an active saved cooldown. V2.6 eliminates periodic healthy-idle dialog scans and shares scoped dialog lookups. The existing SDK sends keepalive frames every 15 seconds. There is no inactivity logout.
 
 Connection health reports transport state separately from account verification, last successful RPC, retry deadline, numeric RPC code and explicit authentication failures. A temporary exact history miss can receive up to three additional verification attempts. Events never received during an outage cannot be recovered, and buffered events may expire.
 
