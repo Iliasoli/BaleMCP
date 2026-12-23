@@ -23,8 +23,8 @@ export class Backend{
  }
  failureKind(e){
   const msg=String(e?.message??"");
-  if(e?.name==="AuthenticationError"||/^(?:unauthenticated|unauthorized|authentication required|invalid access token|access token expired|invalid token|token expired|session expired|session revoked|invalid session)(?:[.!: ]|$)/i.test(msg))return "authentication";
   if(isRateLimited(e))return "rate_limit";
+  if(e?.name==="AuthenticationError"||/^(?:unauthenticated|unauthorized|authentication required|invalid access token|access token expired|invalid token|token expired|session expired|session revoked|invalid session)(?:[.!: ]|$)/i.test(msg))return "authentication";
   if(e?.name==="BaleRpcError")return "rpc_rejected";
   if(/timed out|timeout/i.test(msg)||e?.code==="CONNECTION_TIMEOUT")return "timeout";
   return "transport";
@@ -58,7 +58,7 @@ export class Backend{
    const kind=this.failureKind(e);
    // A rejected application RPC is not proof that the socket is dead.
    // Preserve it for ordinary RPC rejection/rate limit; close on auth/transport failures.
-   if(this.ready||this.nextAttemptAt<=this.now()||kind==="authentication")this.recordFailure(kind,method,e);
+   if(this.ready||this.nextAttemptAt<=this.now()||kind==="authentication"||kind==="rate_limit")this.recordFailure(kind,method,e);
    if(method==="LoadDialogs")this.verified=false;
    if(kind==="authentication"||kind==="timeout"||kind==="transport"||!this.ready)await this.close();
    throw new SafeError(this.reloginRequired?"BALE_RELOGIN_REQUIRED":"BALE_RPC_FAILED_"+method.toUpperCase());
