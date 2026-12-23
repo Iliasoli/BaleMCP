@@ -14,13 +14,13 @@ export class Backend{
  checkConnection(){requireThat(!this.reloginRequired,"BALE_RELOGIN_REQUIRED");requireThat(this.now()>=this.nextAttemptAt,"BALE_RECONNECT_BACKOFF");}
  recordFailure(kind,method=null){
   this.failures=Math.min(30,this.failures+1);
-  this.nextAttemptAt=this.now()+Math.min(300000,5000*2**Math.min(6,this.failures-1));
+  this.nextAttemptAt=this.now()+Math.max(kind==="rate_limit"?60000:0,Math.min(300000,5000*2**Math.min(6,this.failures-1)));
   this.lastFailure={kind,method,at:new Date(this.now()).toISOString()};
   if(kind==="authentication"){this.reloginRequired=true;this.verified=false;}
  }
  failureKind(e){
   const msg=String(e?.message??"");
-  if(e?.name==="AuthenticationError"||/^(?:unauthenticated|unauthorized|authentication required|invalid access token|access token expired|invalid token|token expired|session expired|session revoked|invalid session)(?:[.! ]|$)/i.test(msg))return "authentication";
+  if(e?.name==="AuthenticationError"||/^(?:unauthenticated|unauthorized|authentication required|invalid access token|access token expired|invalid token|token expired|session expired|session revoked|invalid session)(?:[.!: ]|$)/i.test(msg))return "authentication";
   if(e?.name==="BaleRpcError")return /rate.limit|too many requests|flood/i.test(msg)?"rate_limit":"rpc_rejected";
   if(/timed out|timeout/i.test(msg)||e?.code==="CONNECTION_TIMEOUT")return "timeout";
   return "transport";

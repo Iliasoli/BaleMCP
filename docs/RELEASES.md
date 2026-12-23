@@ -1,6 +1,6 @@
 # V2.4.3 Native — connection recovery
 
-Shared exponential backoff; preserve socket for ordinary RPC rejection; reconnect for transport failures; sanitized health and explicit authentication diagnostics. Bounded exact observed-event verification retries, no write retries. Eight new regression cases. Full suite and live recovery not verified here.
+Shared exponential backoff; preserve socket for ordinary RPC rejection; reconnect for transport failures; sanitized health and explicit authentication diagnostics. Bounded exact observed-event verification retries, no write retries. Nine new regression cases. Full suite and live recovery not verified here.
 
 ---
 
