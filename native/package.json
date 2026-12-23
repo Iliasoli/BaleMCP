@@ -10,7 +10,9 @@
     "setup": "node setup.mjs",
     "start": "node server.mjs",
     "guard": "node guard/run.mjs",
-    "test": "node --test"
+    "test": "node --test",
+    "gem": "node gem/chat.mjs",
+    "gem:models": "node gem/chat.mjs --models"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2"

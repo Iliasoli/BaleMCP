@@ -1,3 +1,9 @@
+# V1 Gem — experimental Gemini branch
+
+Use the existing native BaleMCP backend through a local Gemini API terminal client. [Setup, privacy, eligibility and commands](native/gem/README.md). Based on V2.5.0-native; original modes remain available.
+
+---
+
 <div align="center">
 
 <img src="docs/assets/hero.svg" alt="BaleMCP V2.5.0 Native — 50 MCP tools, browserless messaging and persistent RPC recovery" width="100%">
