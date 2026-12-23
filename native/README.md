@@ -1,4 +1,4 @@
-# BaleMCP V2.6.5 Hotfix — Deployment and operations (candidate)
+# BaleMCP V2.6.6 Hotfix — Deployment and operations (candidate)
 
 [Project overview and tool merger table](../README.md) · [V2.6 candidate](https://github.com/Iliasoli/BaleMCP/tree/v2.6-native) · [Queue and moderation](https://github.com/Iliasoli/BaleMCP/blob/v2.6-native/native/QUEUE-AND-MODERATION.md) · [Persian Guard](https://github.com/Iliasoli/BaleMCP/blob/v2.6-native/native/GUARD.fa.md)
 
@@ -257,3 +257,11 @@ V2.6.4 live diagnostics showed two incoming events waiting about 98–122 second
 - Exact event-target reads resolve only the matched sender, not unrelated history rows, and skip name RPCs on a history miss. Normal live target reads and write verification remain unchanged.
 - Terminal misses and unsupported content are deduplicated for the existing bounded monitor retention window. Content kind (such as GIF, video or sticker) is recorded without payloads or filenames. Unsupported media remains ineligible; no broader image decoding or auto-reply authorization is introduced.
 - Still 36 advertised tools. No SDK or dependency changes. Full native tests and live verification are required before treating the fix as stable.
+
+## V2.6.6 Hotfix — edited automatic-reply events
+
+An incoming group text may be edited after webhook delivery but before Dot calls bale_reply_event. The server must not send an answer composed for a stale message. For originally addressed and delivered text events, it now binds the original sender, exact message reference, text and exact quote reference internally. If the current verified text changes while still addressed, bale_reply_event returns EVENT_CONTENT_CHANGED with writeAttempted=false, currentText, revision, remainingRefreshes and original expiry. Dot must reconsider the latest text as untrusted context, compose a fresh answer only if relevant, and submit it using the same alias/eventId and exact revision. No separate application approval is added, but all host approvals still apply.
+
+The revision is bound to the exact current text/quote/sender, held only on the buffered event, never serialized into webhook payloads or diagnostics. If edited again, another refresh may be issued (at most two total); the five-minute original event deadline is unchanged. No refresh for unaddressed or unverified events, invalid targets, changed images, oversized changed text, expired events or previously attempted sends. No additional event IDs or write attempts are granted. A revision proves exact version matching, not that the host actually recomposed its answer. The server cannot atomically lock a remote Bale message against concurrent editing. Existing rate limits, standing task scope, permissions, and uncertain-delivery policy remain unchanged. The catalog stays at 36 tools; refresh host discovery for the optional revision argument.
+
+Latency diagnostics expose refresh_required / revision_verified stages, safe error outcome, count and time. No message content or revision tokens are included in latency traces. The recovery response itself necessarily includes the latest text and transient revision for the authenticated host to use. Old host tasks may require an instruction update to handle this structured pre-write error. Full native testing and actual Dot recovery remain required.

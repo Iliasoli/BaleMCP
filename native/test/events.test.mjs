@@ -146,3 +146,9 @@ test("terminal history misses and unsupported media do not restart verification 
  m.ingest(update(photo));await m.flush(backend(photo));m.ingest(update(photo));assert.equal(m.status().pending,0);
  assert.equal(trace.status().events[0].contentKind,"gif");assert.equal(trace.status().events[0].verificationOutcome,"unsupported_or_ineligible_content");
 });
+
+test("verified group text carries internal immutable revision binding but webhook payload does not",async()=>{
+ const m=make();m.ingest(update());await m.flush(backend());
+ const e=m.recent().events[0];assert.equal(typeof e.originalTextRevision,"string");assert.equal(e.originalSender,"20");
+ assert.equal(Object.keys(e).includes("originalTextRevision"),false);assert.equal(Object.keys(e).includes("originalSender"),false);
+});

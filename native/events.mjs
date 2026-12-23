@@ -1,5 +1,6 @@
 import {createHash} from "node:crypto";
 import {resolveReplyTrigger} from "./reply-trigger.mjs";
+import {bindTextRevision} from "./event-revision.mjs";
 import {inspectImage,IMAGE_LIMIT} from "./image-media.mjs";
 import {contentMetadata} from "./enrichment.mjs";
 import {id,refOf,parseRef,requireThat} from "./policy.mjs";
@@ -87,6 +88,7 @@ export class EventMonitor{
     if(!this.active)break;
     const event={eventId:this.eventId(ref),name:eventDefinition.name,timestamp:new Date(parseRef(ref).date).toISOString(),data:{alias:this.policy.alias,messageRef:ref,senderName:this.policy.channelOnly||this.policy.privateOnly?null:t.names.get(String(row.sender_uid))??null,text:photo?photo.caption:channelContent?(typeof value==="string"?value:channelContent.caption??channelContent.preview??channelContent.question??"").slice(0,2000):value.slice(0,2000),...(channelContent?{sourceKind:this.policy.privateOnly?"private":"channel",contentKind:channelContent.kind}:{}),...(photo?{image:photo.meta}:{}),...(trigger!==null?{replyTrigger:trigger}:{})},cursor:null};
     if(photo)Object.defineProperty(event,"imageDigest",{value:photo.digest,enumerable:false});
+    bindTextRevision(event,row,this.policy);
     this.remember(ref);
     this.events.push(event);if(this.events.length>MAX){this.events.shift();this.dropped++;}
     this.verified++;this.trace?.mark(event.eventId,"verifiedAt");this.trace?.verificationOutcome?.(event.eventId,"verified");this.trace?.verificationEnd?.(event.eventId,"verified");this.trace?.eventStage?.(event.eventId,"replyTrigger",trigger);

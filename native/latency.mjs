@@ -19,6 +19,7 @@ export class LatencyTrace{
  webhookEnd(id,status){const r=this.rows.get(id);if(!r)return;r.webhookLastResponseAt=this.now();r.webhookLastStatus=Number.isInteger(status)&&status>=100&&status<=599?status:null;const p=r.webhookPosts.at(-1);if(p){p.finishedAt=this.now();p.status=r.webhookLastStatus;}if(status>=200&&status<300)this.mark(id,"webhookAcceptedAt");}
  beginReply(id){this.prune();const r=this.rows.get(id);if(!r)return null;const a={receivedAt:this.now()};r.replies.push(a);if(r.replies.length>3)r.replies.shift();return a;}
  stage(a,key){if(a&&["startedAt","groupCheckedAt","targetCheckedAt","authorizedAt","sendStartedAt","sendFinishedAt","finishedAt"].includes(key))a[key]??=this.now();}
+ editRecovery(a,outcome,count){if(a&&["refresh_required","revision_verified"].includes(outcome)&&Number.isInteger(count)&&count>=1&&count<=2)a.editRecovery={outcome,refreshNumber:count,at:this.now()};}
  finish(a,outcome){if(!a)return;this.stage(a,"finishedAt");a.outcome=typeof outcome==="string"&&/^[A-Z_0-9]{1,80}$/.test(outcome)?outcome:outcome==="sent_verified"?"sent_verified":"not_verified";}
  accessAttempt(id,startedAt,finishedAt,outcome,retryAt=null){
   const r=this.rows.get(id);if(!r)return;

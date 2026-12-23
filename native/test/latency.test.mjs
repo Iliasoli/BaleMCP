@@ -46,3 +46,11 @@ test("span retention is bounded, no arguments or payloads are retained",()=>{
  const a=t.callStart("unknown_tool");t.spanEnd(a,"a private sentence with spaces");assert.equal(a.outcome,"unknown");
  assert.equal(t.status().diagnostics.recentTools[0].outcome,"unknown");now+=900001;assert.equal(t.status().diagnostics.recentRpcs.length,0);
 });
+
+test("edit recovery traces record only bounded stage and count, not text or tokens",()=>{
+ let now=1000;const t=new LatencyTrace(()=>now);t.receive("e",now);
+ const a=t.beginReply("e");now+=10;t.editRecovery(a,"refresh_required",1);t.finish(a,"EVENT_CONTENT_CHANGED");
+ const b=t.beginReply("e");now+=50;t.editRecovery(b,"revision_verified",1);t.finish(b,"sent_verified");
+ const r=t.status().events[0];assert.deepEqual(r.replies[0].editRecovery,{outcome:"refresh_required",refreshNumber:1,at:1010});assert.equal(r.replies[1].outcome,"sent_verified");
+ t.editRecovery(b,"private message",3);assert.equal(b.editRecovery.outcome,"revision_verified");
+});
