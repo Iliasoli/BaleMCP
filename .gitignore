@@ -22,3 +22,9 @@ tunnel.json
 
 # Optional local Guard state (never commit)
 .balemcp-guard/
+
+# Cloud local deployment artifacts (never commit)
+/cloud/target/
+/cloud/config.local.json
+/cloud/secrets/
+*.secret

@@ -25,14 +25,16 @@ function reject(res,status){
  res.writeHead(status,{"Content-Type":"application/json","Cache-Control":"no-store",...(status===401?{"WWW-Authenticate":'Bearer realm="BaleMCP"'}:{}),...(status===405?{Allow:"POST"}:{})});
  res.end(JSON.stringify({jsonrpc:"2.0",error:{code:-32000,message:"Request rejected"},id:null}));
 }
-export async function startHttp({token,makeServer,eventRequest,port=18082}){
+export async function startHttp({token,makeServer,eventRequest,port=18082,cloudBinding=undefined}){
  if(!validToken(token)||!Number.isInteger(port)||port<1024||port>65535)throw Error("INVALID_HTTP_CONFIG");
+ if(cloudBinding!==undefined&&(typeof cloudBinding!=="string"||! /^[1-9][0-9]{0,9}$/.test(cloudBinding)))throw Error("INVALID_CLOUD_BINDING");
  let active=0,stopping=false;
  const listener=createServer({maxHeaderSize:8192,requestTimeout:15000,headersTimeout:10000,keepAliveTimeout:5000},async(req,res)=>{
   res.setHeader("Cache-Control","no-store");
   const denied=checkRequest(req,token,port);
   if(denied){reject(res,denied);req.resume();return;}
   if(stopping||active>=4){reject(res,503);req.resume();return;}
+  if(cloudBinding!==undefined)res.setHeader("X-BaleMCP-Cloud-Binding",cloudBinding);
   active++;let server,transport,cleaned=false;
   const cleanup=async()=>{if(cleaned)return;cleaned=true;try{await server?.close();}catch{}try{await transport?.close();}catch{}active--;};
   try{

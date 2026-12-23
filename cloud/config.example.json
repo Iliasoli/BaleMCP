@@ -1,0 +1,22 @@
+{
+  "resource": "https://mcp.example.invalid/mcp",
+  "issuer": "https://auth.example.invalid/",
+  "introspection_url": "https://auth.example.invalid/oauth/introspect",
+  "introspection_client_id": "balemcp-resource-server",
+  "introspection_secret_file": "/var/lib/balemcp-cloud/gateway/secrets/oauth.secret",
+  "listen": "127.0.0.1:8080",
+  "tenants": [
+    {
+      "subject": "EXAMPLE_SUBJECT_ALICE",
+      "bale_account_id": "10",
+      "worker_port": 18101,
+      "worker_token_file": "/var/lib/balemcp-cloud/gateway/secrets/alpha-a.secret"
+    },
+    {
+      "subject": "EXAMPLE_SUBJECT_BOB",
+      "bale_account_id": "20",
+      "worker_port": 18102,
+      "worker_token_file": "/var/lib/balemcp-cloud/gateway/secrets/alpha-b.secret"
+    }
+  ]
+}

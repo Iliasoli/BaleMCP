@@ -1,3 +1,15 @@
+# BaleMCP V3.0 Cloud Alpha
+
+**Invitation-only, read-only experimental branch. Do not deploy publicly yet.**
+
+[Cloud architecture and deployment](cloud/README.md) · [Roadmap](cloud/ROADMAP.md) · [Native V2.6](https://github.com/Iliasoli/BaleMCP/tree/v2.6-native)
+
+V3.0.0-alpha.1 adds a Rust/Axum OAuth resource gateway, individually enrolled and isolated Node native workers, and a four-tool read-only catalog. It inherits V2.6 cache and RPC recovery. All OAuth tool calls require validated issuer, audience, expiry, subject and scope. No public login-code collection, sending, moderation, events or private chats. An external compatible OAuth provider is required. The branch is source-only; Rust build, full integration suite, platform permission and live OAuth/Bale verification remain deployment gates.
+
+The following documentation describes the inherited standalone native V2.6 mode, not the public cloud tool surface. Never expose a personal V2.6 tunnel or reuse its credentials in Cloud.
+
+---
+
 <div align="center">
 
 <img src="docs/assets/hero.svg" alt="BaleMCP V2.6.0 Native — 50 MCP tools, browserless messaging and persistent RPC recovery" width="100%">
