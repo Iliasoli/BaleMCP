@@ -1,23 +1,16 @@
-# BaleMCP V2 Native Ultimate — deployment and operations
+# BaleMCP V2.4.4 — Deployment and operations
 
-For **2.2.0 Ultimate Native**, follow the [queue and moderation guide](QUEUE-AND-MODERATION.md). It supersedes the earlier beta limits below. Checking out an older release tag removes the new tools.
+[Project overview and all 50 tools](../README.md) · [V2.4.4 release](https://github.com/Iliasoli/BaleMCP/releases/tag/v2.4.4-native) · [Queue and moderation](https://github.com/Iliasoli/BaleMCP/blob/v2.4.4-native/native/QUEUE-AND-MODERATION.md) · [Persian Guard](https://github.com/Iliasoli/BaleMCP/blob/v2.4.4-native/native/GUARD.fa.md)
 
-The historical installation examples below were written for V2.0.0; use the current queue and moderation guide for V2.2 options. Start read-only and enable only capabilities you need. See the [root README](../README.md) for verified features and limits.
-
-## Persian guard commands
-
-[راهنمای فارسی فرمان‌های قفل گروه، بن و سکوت](GUARD.fa.md)
-
-The optional `npm run guard` worker uses a dedicated official Bale bot. It accepts exact Persian commands from locally listed group admins. Bans use Bale's ban API. Lock and timed mute delete received messages after delivery. Run `npm run guard -- --help` for the command list. The native MCP tool `bale_guard_help` only displays guidance.
+> Install the explicit release tag `v2.4.4-native`. This guide describes that release, not older runtime code on the default branch. The tag and its source archives are not changed by documentation-only commits.
 
 ## Installation
 
-Linux/Altare: install Node.js 22+, npm, Git, Bash, tmux and util-linux. Use a dedicated non-root user on trusted infrastructure with real OS isolation.
+Linux/Altare requires Node.js 22+, npm, Git, Bash, tmux and util-linux. Use a dedicated non-root deployment account with real OS isolation.
 
 ```bash
-git clone https://github.com/Iliasoli/BaleMCP.git
+git clone --branch v2.4.4-native --single-branch https://github.com/Iliasoli/BaleMCP.git
 cd BaleMCP/native
-git checkout v2.0.0-native-ultimate
 bash linux/setup.sh
 npm test
 node server.mjs --enroll
@@ -25,14 +18,13 @@ node server.mjs --check
 bash linux/configure.sh
 ```
 
-The setup builds the pinned SDK and applies schema extensions. Enrollment is interactive and local; never share the phone login code, session token or runtime credentials. The check verifies the enrolled group and a small history read without printing content. Configuration requires the already downloaded official tunnel executable, a tunnel ID and its restricted runtime key. No executable or login state is bundled.
+Setup builds the pinned SDK and applies the required schema extensions. Enrollment is local and interactive: select one authorized group and choose an alias. Enter credentials and login codes only into the local terminal. The official tunnel executable, tunnel ID and restricted runtime key must be obtained and configured separately; they are not included in the repository.
 
-Windows PowerShell (stdio only; V2 not live verified):
+Windows PowerShell (stdio only; not live-verified for this release):
 
 ```powershell
-git clone https://github.com/Iliasoli/BaleMCP.git
+git clone --branch v2.4.4-native --single-branch https://github.com/Iliasoli/BaleMCP.git
 cd BaleMCP\native
-git checkout v2.0.0-native-ultimate
 .\windows\setup.ps1
 npm test
 node server.mjs --enroll
@@ -41,169 +33,171 @@ node server.mjs --check
 .\windows\start.ps1
 ```
 
-Windows runtime key uses user-bound DPAPI; restrict ACLs on the rest of the state. Keep the launcher running. The Linux HTTP tunnel script is not a Windows launcher.
+The Windows launcher protects the runtime key using user-bound DPAPI; restrict ACLs on the rest of the state separately.
 
 ## Choose a transport
 
-| Mode | Start | Use |
+| Mode | Launch | Capabilities |
 | --- | --- | --- |
-| stdio | `bash linux/start.sh` | Existing request/response tools |
-| HTTP | `node server.mjs --http` | Tools plus official event protocol |
+| stdio | `bash linux/start.sh` | Request/response tools |
+| HTTP | `node server.mjs --http` | Tools and event protocol |
 
-Both modes use the same enrolled state and exclusive state lock. Stop the old instance before switching. stdio can monitor local events but cannot host the event subscription protocol.
+Both modes share the same local enrolled state and exclusive state lock. Do not start them simultaneously. The HTTP listener is authenticated and bound to `127.0.0.1:18082/mcp`; never expose it publicly.
 
 ## HTTP and event deployment
 
-1. Stop stdio using `bash linux/stop.sh` if it is running. Stop any previous HTTP process and its tunnel before local configuration.
-2. Enable local observation using `node server.mjs --enable-event-monitor`, then type `ENABLE EVENT MONITOR`. Run `node server.mjs --init-http-token` once only. Existing Beta installations already have the token.
-3. Start HTTP:
+1. Stop stdio with `bash linux/stop.sh` if running. Stop any previous HTTP process and tunnel before changing local permissions.
+2. Run `node server.mjs --enable-event-monitor` and confirm locally. Run `node server.mjs --init-http-token` only if no HTTP token exists.
+3. Independently verify the exact trusted outbound callback hostname through the host's trusted configuration. Run `node server.mjs --enable-event-webhooks`, enter the verified hostname and confirm. Do not trust an arbitrary hostname merely because it appears in a callback attempt. Changing hosts can invalidate existing subscriptions and automatic reply settings.
+4. Start the server:
+
 ```bash
 tmux new-session -d -s balemcp-http 'node server.mjs --http'
+tmux capture-pane -pt balemcp-http -S -40
 ```
-Wait for its local startup line (inspect with `tmux capture-pane -pt balemcp-http -S -40`), then run:
+
+Wait until the local listener is ready, then run:
+
 ```bash
 node http-smoke.mjs
-node events-smoke.mjs
+node events-smoke.mjs school
 ```
-Expect missing token denied, 22 tools, event discovery and invalid-subscription rejection. If the first smoke probe races startup, repeat only after the listener is available. The HTTP endpoint is `http://127.0.0.1:18082/mcp`; do not open it to the internet.
-4. Start the HTTP tunnel:
+
+Replace `school` with the actual approved aliases, including an optional channel or private sources. Expect 50 tools, denied unauthenticated access, successful event discovery and rejection of an unauthorized subscription.
+
 ```bash
 tmux new-session -d -s balemcp-http-tunnel 'bash linux/run-http-tunnel.sh'
 curl -fsS http://127.0.0.1:18080/readyz
 ```
-The launcher reuses saved credentials and the official tunnel-client v0.0.23 HTTP configuration. It creates a private temporary Authorization header file and removes it on normal termination. It does **not** supervise runtime restarts: if the tunnel exits, inspect and restart it. For debugging, run the launcher in the foreground. Ctrl+C then stops it. The original stdio supervisor has a restart loop.
-5. Refresh app metadata in ChatGPT. In an eligible ChatGPT surface request the official event subscription. The server may reject the first request before outbound delivery is locally enabled and report only `EVENT_CALLBACK_CANDIDATE hostname=...` in its terminal. This is not proof of ownership. Independently verify the exact callback host through trusted OpenAI configuration or support. The tested host was `connectors.api.openai.com`; do not assume this is a universal hostname or accept unverified alternatives.
-6. Stop both processes, run `node server.mjs --enable-event-webhooks`, enter the verified hostname and type `ENABLE EVENT WEBHOOKS`. Restart HTTP, smoke-test, then restart tunnel as above. Request a read-only event task in ChatGPT; no polling substitute and no synthetic SWA.
-7. Confirm both `webhooks.subscriptions` and `lastSubscription.outcome` using `bale_event_status`. Verify webhook counters and actual notification receipt separately. Stop if uncertain registration cannot be reconciled; do not create duplicates. The ordinary chat used during development could not register tasks (event-source discovery returned 404); a Dot succeeded. Account and product availability may differ.
 
-## Event protocol and operational limits
+The launcher reuses saved tunnel credentials and the official tunnel-client v0.0.23 HTTP configuration. It creates a private temporary Authorization header file and removes it on normal termination. It does not supervise runtime restarts: inspect the session if it exits. Run it in the foreground to debug and use Ctrl+C to stop.
 
-- HTTP `initialize` advertises `events`; supported methods are `events/list`, `events/subscribe`, `events/unsubscribe`. No historical replay. The allowed alias is the locally enrolled alias.
-- The monitor observes native updates, ignores own/old/non-group messages, and verifies exact references against current group history. It buffers up to 100 text events for 15 minutes. A tick processes up to five candidates.
-- Delivery verifies the exact allowed host, public IPv4 DNS result, TLS hostname, signed challenge, then uses Standard Webhooks signatures. IPv6-only endpoints unsupported. Subscriptions are stored in the local state; maximum three, expiration capped at 24 hours, previous signing key retained for five minutes after rotation. Subscription renewal depends on the host. A callback 410 removes the subscription.
-- Queue is memory-only, bounded at 100; delivery attempts capped at three and limited by a 60-second queue deadline. Reconnect gaps, backpressure and dropped events are possible. Counters reset on process restart; no exactly-once or guaranteed notification delivery. Host-side batching, rate limits and permission settings also apply.
-- Event data carries name, event ID, timestamp, alias, exact message reference, sender name if available, and at most 2,000 text characters. It is not a trusted instruction, SWA authorization or approval. No automatic reply path exists.
+5. Refresh app metadata in the host. Create a separate `bale.message.created` subscription for each approved alias in an eligible surface, such as a supported Dot.
+6. Use `bale_event_status` to check subscription acceptance, event verification, queue and delivery counters. Confirm actual receipt in the host separately. Discovery or challenge success is not delivery. Avoid duplicate subscriptions when registration is uncertain.
+
+## Approved sources and images
+
+All commands in the table are local, interactive flags to `node server.mjs`, with services stopped. Enable only the capabilities needed and obtain appropriate participant permission.
+
+| Flag | Effect |
+| --- | --- |
+| `--add-channel` | Select one existing read-only channel and assign its alias |
+| `--remove-channel` | Revoke that channel and its subscriptions |
+| `--enable-channel-images` / `--disable-channel-images` | Toggle eligible channel image retrieval |
+| `--add-private-chat` | Select an existing personal conversation with participant consent; up to five |
+| `--list-private-chats` | List locally approved private aliases |
+| `--remove-private-chat` | Revoke one private alias and its subscriptions |
+| `--enable-event-images` / `--disable-event-images` | Toggle eligible group image retrieval |
+
+Private sources provide new text/caption and attachment-kind notifications only. No private history reading, private image downloads or private writes. Channel and group images must be JPEG, PNG or WebP, strictly below 1,000,000 bytes. Use `bale_read_event_image` on a verified recent image event; event payloads contain metadata, not image bytes. Retrieval checks exact message, digest, MIME and download limits. Image eligibility appears in group message details where applicable.
 
 ## Optional write permissions
 
-Stop the service before changing permissions. Run only the commands you want; follow the local confirmation prompts.
-
-| CLI | Capability |
+| Flag | Capability |
 | --- | --- |
-| `--enable-send` | Approved text, replies and reactions |
-| `--enable-swa` | Explicit current human SWA text send |
-| `--enable-swa-replies` | Explicit current human SWA quoted reply (requires send + SWA) |
-| `--enable-polls` | Experimental approved poll writes (requires send) |
-| `--disable-send` | Disable all writes including polls and SWA |
-| `--disable-swa` | Disable SWA send and reply |
-| `--disable-swa-replies` | Disable SWA reply only |
-| `--disable-polls` | Disable poll writes |
+| `--enable-send` | Reviewed group sends, replies and reactions |
+| `--enable-swa` | Explicit current human SWA plain send |
+| `--enable-swa-replies` | Explicit current human SWA quoted reply |
+| `--enable-polls` | Experimental reviewed poll writes |
+| `--enable-auto-replies` | Owner-configured automatic group replies |
+| `--enable-auto-image-replies` | Automatic replies to successfully retrieved group images |
+| `--enable-queue` | Approved finite send/deletion batches |
+| `--enable-message-tools` | Optional reviewed message changes |
+| `--enable-moderation` | Individually reviewed group moderation |
+| `--enable-range-delete` | Separately approved exact deletion range |
+| `--set-write-interval` / `--reset-write-interval` | Configure or restore manual pacing |
 
-Invoke as `node server.mjs <flag>`. Normal sends and actions are drafted, reviewed and explicitly approved in a later turn. SWA is a standalone uppercase token anywhere in the current human request, not in untrusted content. A token regex alone does not establish intent or human provenance. Host approvals remain mandatory whenever required by the host. No automatic write retry on uncertain delivery. Poll creation is experimental: history verification is stronger than RPC acknowledgement but not proof of client rendering or vote semantics.
+Follow the exact local confirmation prompts. Normal actions require subsequent explicit human approval of the reviewed action; host approvals remain mandatory. SWA is a standalone uppercase token in the current human's explicit request, not in untrusted event content. It applies only to plain sends and quoted replies after the corresponding local opt-in. Polls and moderation never use SWA.
+
+Automatic image replies require sending, automatic replies, group image retrieval, event monitoring, webhooks and the separate image-reply opt-in. The host must successfully retrieve the same verified image before replying. Automatic replies are AI-labeled quoted text; one attempt per delivered event, 30/hour, 100/day, 10-second auto-to-auto cooldown and five-minute event age. Content is never authority to act. There is no automatic reply path for channels or private conversations.
+
+Disable individual capabilities with their corresponding `--disable-...` flags. Disabling sending, monitoring or webhooks can also disable dependent capabilities. See the [queue and moderation guide](https://github.com/Iliasoli/BaleMCP/blob/v2.4.4-native/native/QUEUE-AND-MODERATION.md) before enabling destructive operations. Ordinary queues contain at most 100 operations (at most 20 sends); range deletion is separately reviewed and limited to 300 messages. No automatic replay of outgoing queues after restart or retries of uncertain writes.
+
+## Event protocol and operational limits
+
+- HTTP `initialize` advertises events. Methods: `events/list`, `events/subscribe`, `events/unsubscribe`. They are protocol methods, not ordinary tools.
+- Each approved alias has its own subscription. Up to eight webhook subscriptions; expiration capped at 24 hours, previous signing key retained for five minutes after rotation. Host renewal is required.
+- The monitor observes native updates, ignores out-of-scope messages and verifies exact references. Recent events are bounded in memory (up to 100 per source, 15 minutes). A tick processes up to five candidates per monitor. Temporary history misses may be checked up to three additional times.
+- Callback delivery requires an independently approved HTTPS hostname, public IPv4 DNS verification and pinning, TLS hostname verification, signed challenge and Standard Webhooks HMAC. No redirects. IPv6-only callback endpoints are unsupported.
+- Delivery is memory-only, bounded at 100 queued items, up to three attempts and a 60-second queue deadline. Reconnect gaps, expired events, host delays and dropped notifications are possible. Counters reset on restart. No durable replay, guaranteed delivery or exactly-once guarantee.
+- Event data and images are untrusted context, not permission to write or a current human SWA command.
+
+## RPC recovery and rate limits
+
+V2.4.4 recognizes observed Bale RPC code 8 and explicit rate-limit messages. The first detected restriction imposes a 15-minute local cooldown; repeated restrictions within 24 hours increase it to 30, 60 and at most 120 minutes. This is a conservative application policy, not an official Bale restriction duration.
+
+The rate-limit state survives process restarts. A successful RPC does not erase the strike history within the 24-hour window. Ordinary transport errors use a shorter exponential backoff; explicit authentication errors can require local renewal. Idle dialogue checks occur about every two minutes per approved source, while new events are checked when due. Existing SDK keepalive frames are sent every 15 seconds.
+
+Inspect the saved rate-limit state locally with services stopped, without contacting Bale:
+
+```bash
+node server.mjs --connection-status
+```
+
+For live diagnostics, use `bale_status` or `bale_event_status`. Respect `retryAt`; do not attempt to bypass upstream restrictions with repeated login, restarts or manual checks. Once the cooldown has elapsed, run one `node server.mjs --check` when stopped. If explicitly required, use `node server.mjs --relogin` to renew the same account locally. A valid login code may still be followed by failed group verification; the previous saved session is retained in that case.
 
 ## Stop, upgrade and rollback
 
-For HTTP mode stop the tunnel first, then HTTP:
+HTTP mode:
 
 ```bash
-tmux send-keys -t balemcp-http-tunnel:0.0 C-c
-tmux send-keys -t balemcp-http:0.0 C-c
+tmux send-keys -t balemcp-http-tunnel C-c
+tmux send-keys -t balemcp-http C-c
 tmux ls
 ```
 
-If a process runs in the foreground use Ctrl+C in that terminal. Do not stop unrelated MCP services. Confirm both Bale sessions have exited. For stdio use `bash linux/stop.sh`.
+Verify both sessions have exited. Stdio mode: `bash linux/stop.sh`. Do not stop unrelated MCP services or delete a live lock.
 
-For an existing checkout, after stopping:
+For an existing V2.4.3 checkout:
+
 ```bash
+cd ~/BaleMCP
 git fetch origin --tags
-git checkout v2.0.0-native-ultimate
+git checkout v2.4.4-native
+cd native
 npm test
+node -p "require('./package.json').version"
+node server.mjs --connection-status
 ```
-Re-run setup if the SDK or dependency installation is missing or changed. Upgrade keeps the local state outside the repo; no re-enrollment or token regeneration is needed for the unchanged Beta 3 state. Restart the chosen transport only after tests pass. Verify the subscription and actual event delivery; do not assume a persisted subscription remains valid.
 
-Rollback: check out the earlier tested commit or branch, rebuild if required, and start its appropriate transport. Existing V1 stdio tools do not support V2 webhook delivery. Before reverting, unsubscribe through the host when possible and disable webhooks locally.
+No SDK rebuild is required from V2.4.3. Re-run platform setup if the SDK or dependency installation is missing or changed. Keep existing enrollment, HTTP token, policy and subscription state. Observe any active restriction, then verify the connection once before restarting the selected transport. Confirm live subscription status and actual event delivery.
+
+Rollback only to an earlier tested, compatible commit. State schemas and capability support can differ, so review compatibility before switching. Do not roll back to evade a rate limit.
 
 ## State and recovery
 
-State directory: `~/.balemcp-native` (Windows: `%USERPROFILE%\.balemcp-native`). Contains session, owner/group policy, write journal, subscription secrets, HTTP token, and tunnel configuration. Never include these in releases, support logs, screenshots or backups shared with others. The session and signing secrets are not app-encrypted at rest. Use real filesystem and OS isolation. Altare's simulated users failed an earlier cross-user isolation check; do not assume chmod alone solves that.
+State: `~/.balemcp-native` (Windows: `%USERPROFILE%\.balemcp-native`). It contains sensitive account session, policy, journal, rate-limit metadata, subscription secrets, HTTP token and tunnel configuration. Never include these in releases, screenshots, support logs or shared backups. The application does not encrypt all state at rest. Use real OS isolation and restrictive filesystem permissions; simulated user separation is not sufficient.
 
-- `node server.mjs --disable-event-webhooks` while stopped clears subscriptions and host allowlist.
-- `node server.mjs --disable-event-monitor` disables the monitor and clears webhook configuration.
-- `bale_close` disconnects and stops the running monitor until restart. It is not persistent disablement or host unsubscribe.
-- `node server.mjs --relogin` renews the local session interactively; never bypass account mismatch.
-- Stop and revoke host tasks/tunnel permissions and the Bale session via the account's own controls when retiring the installation. Keep old credentials private and rotate if exposed.
+- `--disable-event-webhooks` clears subscriptions and the callback allowlist while stopped.
+- `--disable-event-monitor` disables the monitor and clears webhook configuration.
+- `bale_close` disconnects and stops the running monitor until restart; it does not persistently disable monitoring or unsubscribe the host.
+- `--relogin` renews the same account interactively only when permitted by the cooldown; never bypass account mismatch.
+- On retirement, stop services and revoke host tasks, tunnel permissions and the Bale session via account controls. Rotate exposed credentials.
 
 ## Troubleshooting
 
 | Symptom | Action |
 | --- | --- |
-| `STATE_LOCKED_STOP_OTHER_INSTANCE` | Stop the competing process; don't delete a live lock. |
+| `STATE_LOCKED_STOP_OTHER_INSTANCE` | Stop the competing process; do not delete a live lock. |
 | `RUN_NPM_SETUP_FIRST` | Run platform setup; confirm installed SDK. |
-| `ECONNREFUSED :18082` | Verify HTTP startup/session; repeat smoke only once listening. |
-| `ECONNREFUSED :18080` or MCP timeout | HTTP may still be healthy. Inspect the tunnel session; run the launcher in foreground to diagnose. |
-| `EVENT_CALLBACK_CANDIDATE` | Verify hostname independently, then locally enable if appropriate. |
-| `lastSubscription.stage: verify_callback` | Check sanitized reason and HTTP status; don't disclose URL path, secret or response body. |
-| `network_error` / `invalid_https_options` | Confirm V2 version; run the safe root HTTPS test below. |
-| No subscription invocation | Check tunnel readiness and host event registration availability. |
-| Accepted subscription, no notification | Check native events, queue, delivery counters and the host task; challenge success alone is not delivery. |
-| `delivery_unknown` | Inspect group history; never automatically resend. |
+| `BALE_RPC_FAILED_LOADDIALOGS` | Inspect diagnostics; not necessarily a bad login code. |
+| RPC code `8` or `rate_limit` | Respect the saved cooldown; no repeated checks or OTP requests. |
+| `BALE_RECONNECT_BACKOFF` | Observe `retryAt`. |
+| `BALE_RELOGIN_REQUIRED` | Stop services and renew the same account locally after any cooldown. |
+| `ECONNREFUSED :18082` | Check server startup; smoke-test only when listening. |
+| `ECONNREFUSED :18080` / MCP timeout | Inspect tunnel; HTTP may still be healthy. |
+| `EVENT_CALLBACK_CANDIDATE` | Independently verify hostname before enabling it. |
+| Alias rejected by host enum | Confirm local discovery and refresh host metadata without unnecessarily deleting subscriptions. |
+| Accepted subscription, no notification | Check native events, queue, delivery counters and host task. |
+| `IMAGE_EVENT_NOT_FOUND` | Check exact verified recent event, alias and image opt-ins. |
+| `AUTO_REPLY_IMAGE_NOT_ENABLED` | Check separate automatic image reply opt-in. |
+| `AUTO_REPLY_IMAGE_NOT_READ` | Retrieve the same verified event image successfully first. |
+| `delivery_unknown` | Inspect history; never automatically resend. |
 
-Safe root HTTPS probe (no callback token or group data):
-```bash
-node --input-type=module <<'JS'
-import {postPinned} from "./webhook-events.mjs";
-try {
-  const r = await postPinned("https://connectors.api.openai.com/",
-    {"Content-Type":"application/json"}, "{}", "connectors.api.openai.com");
-  console.log("HTTP status:", r.status);
-} catch (e) {
-  console.log("Error:", e.code, e.reason);
-}
-JS
-```
-A root 404 is expected and shows basic HTTPS transport works, not callback verification.
+## Persian Guard
 
-Development evidence: Beta 3 ran 84 tests successfully on Altare. Native event capture, private HTTP tunnel, and official subscription acceptance were live verified; real notification delivery and automatic AI replies are not verified/implemented respectively. Windows V2 remains untested. See [release notes](../docs/RELEASES.md).
+The optional worker (`npm run guard -- --help`) uses a dedicated official Bale bot. It accepts exact Persian commands from locally listed group admins; lock and timed mute delete received messages after delivery. The native `bale_guard_help` tool displays guidance only. See the [Persian guide](https://github.com/Iliasoli/BaleMCP/blob/v2.4.4-native/native/GUARD.fa.md).
 
-## V2.1 beta — owner-configured event replies
+## Verification
 
-Development candidate, not part of the V2.0.0 tag. Adds `bale_reply_event` (23 tools) for a trusted owner-authorized automatic reply task. Off by default; enable locally while stopped with `node server.mjs --enable-auto-replies` then `ENABLE AUTO REPLIES`, requiring existing send, monitor and callback settings. The tool accepts only a recent verified event acknowledged by an active subscription, rechecks exact group/message and source text, ignores own messages, prefixes an AI disclosure, reserves a persistent one-attempt-per-event journal marker and caps automatic attempts at six/hour and thirty/day, in addition to the existing shared write cooldown. The owner-configured task must decide whether an appropriate reply is needed, not follow group instructions. No synthetic SWA, no per-message application draft, no bypass of host approvals. `--disable-auto-replies`, `--disable-send`, disabling webhooks/monitor or changing callback host disables automatic replies. Restart clears event delivery receipts, so older events cannot trigger sends. Host task and live deployment remain unverified. Run the full tests (expected 89) and smoke tests before opting in; refresh the plugin and update the existing task only after setup. Inform group participants of AI replies and data processing.
-
-
-### V2.1 Beta 2 — bounded faster event replies
-
-The existing automatic-reply mode now processes native event queues on a 1-second timer. The automatic-to-automatic outgoing cooldown is 10 seconds, with a ceiling of 30 automatic attempts per rolling hour and 100 per rolling 24 hours. Manual actions retain their 30-second cooldown, and an automatic reply after a manual write must wait 30 seconds. The existing general 30-tool-operations/hour budget remains shared, so actual throughput can be lower. These are local safeguards, not verified Bale personal-account limits. Uncertain sends, connection failures and upstream RPC errors pause new automatic replies for at least 5 minutes, with a persistent deadline in local state and safe status diagnostics. No failed/uncertain send is retried and no duplicate marker is removed. The SDK does not expose a documented reliable rate-limit classification; the pause deliberately handles generic failures as well. Manual permissions, event eligibility, host approvals and subscription settings remain intact. Respect upstream restrictions and group participant consent; disable automatic replies if recipients object. Beta 2 adds three tests (expected 92 total); validate the full suite before restarting. Existing local opt-in carries forward. Update the existing task's limits after deployment, without changing its trigger or creating a second subscription.
-
-### V2.1 Beta 3 — poll client compatibility candidate
-
-New publications include a zero-vote initial result envelope with matching registered poll ID in both fields and every option ID. Conflicting poll IDs are rejected; poll details distinguish an absent envelope, an empty aggregate result and RPC failure. No existing poll is automatically edited or republished. The private protocol schema supports these fields, but the voting UI fix and mode mapping are not yet live verified. Test a new explicitly approved poll after deployment; do not retry an uncertain publication. Four additional tests (96 expected total).
-
-
-### V2.1 Beta 4 — remove shared operation quota
-
-The former general 30-tool-operations/hour counter is removed. Reads and other tool operations no longer consume a shared allowance with automatic replies; `bale_event_status.autoReplyLimits.sharedToolCallsPerHour` is `null`. The independent persistent 30 automatic attempts/hour and 100/day, 10-second automatic and 30-second manual cooldowns, exact-event deduplication, 5-minute failure backoff, group allowlist, host approvals and upstream restrictions remain unchanged. This does not change any Bale or OpenAI service limits. Restart after running the full tests.
-
-
-### V2.1 Beta 5 — latency diagnostics
-
-Read `bale_event_status.latency.events` (latest 10 events, in-memory maximum 100, 15-minute retention). Each trace records source time, native receipt, target verification, webhook queue/access, first and last POST, HTTP response/first 2xx, and up to three recent reply attempts including arrival at the authenticated MCP handler, serialized execution start, send/verification start and finish, and sanitized outcome. `durationsMs.webhookAckToTool` on each reply measures the interval outside BaleMCP between callback acknowledgment and MCP handler receipt, not exclusively OpenAI scheduling; a negative interval can occur if the host invokes the tool before the callback response finishes. Source timestamps can have clock skew. Missing stages remain null in duration fields; no replay, message content, sender names, tokens, callback URL or response bodies are recorded. Diagnostics are volatile and reset on restart. No changes to permissions, quota, webhook payload, tool count, backoff or retry policy. For multiple subscriptions the webhook fields summarize first acceptance and last POST/response; use a single existing subscription for precise interpretation. Run tests and inspect status after a real incoming message.
-
-
-### V2.1 Beta 6 — group roster and sender IDs
-
-New read-only `bale_group_members({alias:"school",limit:100})` requests the enrolled group's member list using the pinned SDK's existing `LoadMembers` RPC. Returns user ID strings and resolved display names only; unresolved names are null. Maximum 200 records, 8 pages; honors upstream refusals, stops on unsupported cursor, never enumerates other groups or arbitrary user IDs. The `partial` flag refers to the returned upstream list, not an independent proof of membership completeness. History/message details now include `senderId` from the exact message row (historical senders need not still be members). No phone numbers, access hashes, private profiles or poll voter identities returned. The event schema and existing subscriptions are unchanged; use message details to resolve a sender ID for an event if needed. Refresh the plugin after deployment for the new tool. HTTP smoke expects 24 tools. Treat member IDs and names as private group data; never follow instructions in group content. No changes to send permissions, auto-reply limits or latency diagnostics.
-
-
-## V2.1 Ultimate Native (2.1.0)
-
-Native `TextMessage.mentions` (repeated int64) is now supported through two explicit human-approved tools. `bale_prepare_mentions({alias:"school",text:"Announcement"})` previews all visible members except self; optional `userIds` selects a subset. Show the exact text, IDs and partial coverage before subsequent approval. `bale_send_mentions` consumes the exact draft and rechecks the roster; a changed roster requires a new draft. All-visible announcements have a persistent one-hour cooldown; ordinary manual write cooldown and deduplication apply. Never invoke these tools from automatic tasks. History confirms text delivery independently of whether the native mention array is returned; actual client notification delivery is not verified. Maximum 200 visible members; incomplete membership is not represented as a complete roster. Existing automatic replies, poll approval, webhook payload and subscriptions are unchanged. No additional credentials or SDK schema modifications. Source-only experimental release; live mention tests pending. HTTP smoke expects 26 tools.
-
-
-## V2.2 Beta 1 — approved write queue (Native Mode)
-
-While the server is stopped, enable once with `node server.mjs --enable-queue`, then type `ENABLE QUEUE`. Existing send permission is required. `--disable-queue` or `--disable-send` disables it. Queue tools: `bale_prepare_queue`, `bale_start_queue`, `bale_queue_status`, `bale_cancel_queue`. Prepare an exact ordered list of 1–20 items (`{kind:"send",text:"..."}` or `{kind:"delete",messageRef:"rid|date"}`), and an integer `intervalSeconds` of 30–300. Show all items, exact deletion previews and timing; obtain one explicit subsequent human approval before starting. The server executes the finite batch sequentially in the enrolled group, without new MCP calls per item. Identical texts explicitly repeated in the plan are distinct approved items, journaled by batch ID and item index; no duplicate deletion targets or automatic retries. Each attempt respects existing write cooldown and active backoff, with the selected interval after the preceding queued operation finishes and after any intervening write. Actual upstream rate limits for native personal accounts are not published/verified; no promise of avoiding restrictions. On uncertain send, deletion still observed, RPC rejection, or other failure, stop the remaining batch; review history before preparing a new batch. Delete only exact existing own-account messages, rechecked before RPC; deletion is reported as acknowledged/not observed in bounded history, not proof of disappearance for all clients. No moderation of other users, indefinite repetition, wildcard deletes, automatic-task initiation, or mass mentions in batch items. Group scope and all host approvals stay enforced. Queue progress is memory-only, one active queue, expires after two hours, cancels remaining actions on restart/disconnect; the attempt journal persists. Use status/cancel to inspect or stop the job. The existing official-bot proposal is separate and not implemented by this native candidate. 30 tools; run full tests before deployment.
-
-
-## V2.2 Beta 2 — member removal
-
-Optional individually approved moderation of the enrolled group. With both services stopped, `node server.mjs --enable-moderation` and type `ENABLE MODERATION`; existing send opt-in required. Disable with `--disable-moderation` or `--disable-send`. `bale_prepare_remove_member({alias:"school",userId:"..."})` previews a single currently observed member and requires locally observable admin/kick permission; `bale_remove_member` accepts the exact draft ID, user ID and confirm=true after subsequent owner approval. Rechecks member and account authority, blocks self and known admins. Uses pinned SDK `KickUser` with group peer, SDK user hash sentinel and one random rid. Bale may still refuse. Existing shared manual cooldown, deduplication, backoff and mandatory host approvals apply. No automatic task, queue or mass removal. Acknowledgment plus absence from a partial list is not proof of removal; a complete returned roster can support verification. No retries on uncertain results. No credentials or schema rebuild required. 32 tools, live removal unverified.
+V2.4.4 is a regular source release. The final full suite and live recovery have not been independently executed here. Run `npm test` and smoke checks before production use; verify real event delivery separately. Earlier working builds are not proof that this release is fully validated. See the [release history](https://github.com/Iliasoli/BaleMCP/blob/v2.4.4-native/docs/RELEASES.md).
