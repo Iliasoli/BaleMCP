@@ -11,8 +11,8 @@ const client=new Client({name:"balemcp-http-smoke",version:"1.0.0"});
 try{
  await client.connect(new StreamableHTTPClientTransport(url,{requestInit:{headers:{Authorization:"Bearer "+token}}}));
  const names=(await client.listTools()).tools.map(t=>t.name);
- if(names.length!==50||!names.includes("bale_read_event_image")||!names.includes("bale_guard_help")||!names.includes("bale_start_delete_range")||!names.includes("bale_prepare_bulk_delete")||!names.includes("bale_execute_message_change")||!names.includes("bale_pause_queue")||!names.includes("bale_prepare_remove_member")||!names.includes("bale_remove_member")||!names.includes("bale_prepare_queue")||!names.includes("bale_start_queue")||!names.includes("bale_queue_status")||!names.includes("bale_cancel_queue")||!names.includes("bale_prepare_mentions")||!names.includes("bale_send_mentions")||!names.includes("bale_group_members")||!names.includes("bale_event_status")||!names.includes("bale_recent_events")||!names.includes("bale_reply_event"))throw Error("Unexpected tool catalog");
- console.log("PASS: missing token denied; 50 tools listed");
- const status=await client.callTool({name:"bale_event_status",arguments:{}});
+ if(names.length!==36||new Set(names).size!==36||!["bale_read_event_image","bale_guard_help","bale_start_delete_range","bale_execute_message_change","bale_prepare_remove_member","bale_remove_member","bale_prepare_queue","bale_start_queue","bale_queue_status","bale_queue_control","bale_prepare_mentions","bale_send_mentions","bale_members","bale_status","bale_read_messages","bale_message_swa","bale_message_analysis","bale_connection_control","bale_recent_events","bale_reply_event"].every(n=>names.includes(n))||["bale_event_status","bale_prepare_bulk_delete","bale_pause_queue","bale_send_swa"].some(n=>names.includes(n)))throw Error("Unexpected tool catalog");
+ console.log("PASS: missing token denied; 36 tools listed");
+ const status=await client.callTool({name:"bale_status",arguments:{mode:"events"}});
  console.log(status.content[0].text);
 }finally{await client.close();}

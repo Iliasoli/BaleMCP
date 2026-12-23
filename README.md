@@ -1,11 +1,11 @@
 <div align="center">
 
-<img src="docs/assets/hero.svg" alt="BaleMCP V2.6.0 Native — 50 MCP tools, browserless messaging and persistent RPC recovery" width="100%">
+<img src="docs/assets/hero.svg" alt="BaleMCP V2.6.3 Native — 36 advertised MCP tools, browserless messaging and persistent RPC recovery" width="100%">
 
-# BaleMCP V2.6.0 Native (candidate)
+# BaleMCP V2.6.3 Native (candidate)
 
-[![Candidate](https://img.shields.io/badge/candidate-2.6.0-137d69?style=flat-square)](https://github.com/Iliasoli/BaleMCP/tree/v2.6-native)
-[![MCP](https://img.shields.io/badge/MCP-50%20tools-0f766e?style=flat-square)](#tool-reference)
+[![Candidate](https://img.shields.io/badge/candidate-2.6.3-137d69?style=flat-square)](https://github.com/Iliasoli/BaleMCP/tree/v2.6-native)
+[![MCP](https://img.shields.io/badge/MCP-36%20tools-0f766e?style=flat-square)](#tool-reference)
 [![Node.js](https://img.shields.io/badge/Node.js-22%2B-43853d?style=flat-square)](https://nodejs.org/)
 [![Transport](https://img.shields.io/badge/transport-HTTP%20%2F%20stdio-2563eb?style=flat-square)](#architecture)
 
@@ -16,11 +16,32 @@
 </div>
 
 > [!IMPORTANT]
-> V2.6.0 is a source candidate on the `v2.6-native` branch. V2.5.0 remains the previous published release. Run the full regression suite and verify recovery before deployment.
+> V2.6.3 is a source candidate on the `v2.6-native` branch. V2.5.0 remains the previous published release. Run the full regression suite and verify recovery before deployment.
 
 ## What is BaleMCP?
 
-BaleMCP exposes 50 Model Context Protocol tools using a pinned BaleJS protocol SDK. It runs on Node.js without Chrome, Playwright, a desktop session or VNC. Locally approved conversations can generate verified events for an eligible MCP host such as ChatGPT or Dot. Reading and writing are scoped separately; incoming text and images are untrusted data, never authorization.
+BaleMCP advertises 36 Model Context Protocol tools (50 legacy handlers) using a pinned BaleJS protocol SDK. It runs on Node.js without Chrome, Playwright, a desktop session or VNC. Locally approved conversations can generate verified events for an eligible MCP host such as ChatGPT or Dot. Reading and writing are scoped separately; incoming text and images are untrusted data, never authorization.
+
+
+## V2.6.3 — conservative catalog merger
+
+36 tools are advertised instead of 50 (28% fewer). The 50 original handlers remain available through authenticated legacy names for compatibility during this test phase. New tools dispatch to the same original per-operation argument checks, local opt-ins, allowlist, draft approval, rate limiting, journal, and serial executor. No approval or rate-limit bypass. Legacy names are not advertised; refresh the MCP host's tool list after upgrade.
+
+| Advertised tool | Arguments / modes | Former tools |
+|---|---|---|
+| `bale_read_messages` | `mode: recent, history, search, filter` | read_recent, read_history, search_messages, filter_messages |
+| `bale_members` | `mode: list, admins, info` | group_members, group_admins, member_info |
+| `bale_status` | `mode: connection (default), events, writes`; writes requires alias | status, event_status, write_status |
+| `bale_queue_status` | alias; optional queueId to include plan | queue_status, queue_plan |
+| `bale_queue_control` | mode pause/resume/cancel, alias, queueId; resume requires confirm=true | pause_queue, resume_queue, cancel_queue |
+| `bale_prepare_queue` | alias + batch OR messageRefs + intervalSeconds (+ optional delaySeconds) | prepare_queue, prepare_bulk_delete |
+| `bale_connection_control` | mode open/close | open, close |
+| `bale_message_swa` | mode send/reply, alias, actual userCommand, text; reply requires messageRef | send_swa, reply_swa |
+| `bale_message_analysis` | mode activity/repeated, alias, optional bounded scan fields | group_activity, repeated_messages |
+
+Use only fields appropriate for the chosen mode. The shared discovery schemas expose optional mode-specific fields; the original server validators enforce their narrower bounds and required fields. All existing sensitive prepare/execute pairs, event reply and image tools remain separate. The host may require additional approvals for unified control tools. No change to session state or SDK dependencies. No changes to the Cloud or Gem branches.
+
+The original 50-handler reference and older examples below are retained for legacy clients, not the advertised V2.6.3 catalog. Use the table above for discovery names. Run the full native suite and authenticated HTTP smoke test before reconnecting the host.
 
 ## Features at a glance
 
@@ -96,7 +117,7 @@ Connection health reports transport state separately from account verification, 
 flowchart LR
     C["MCP host / eligible Dot"] --> T["Secure MCP Tunnel"]
     T --> H["Authenticated loopback HTTP :18082"]
-    H --> P["50 tools + local policy"]
+    H --> P["36 tools + local policy"]
     P <--> R["RPC recovery / shared cooldown"]
     R <--> B["Bale native WebSocket"]
     B --> V["Exact incoming-event verification"]
@@ -173,7 +194,7 @@ node events-smoke.mjs school
 tmux new-session -d -s balemcp-http-tunnel 'bash linux/run-http-tunnel.sh'
 ```
 
-Use all actual approved aliases in the event smoke test (for example `school schoolchannel family`). Expect 50 tools, denied unauthenticated access, successful event discovery and rejection of unauthorized subscription requests. Refresh the host's app metadata and create a separate subscription for each alias. Check `bale_event_status` and verify actual receipt in the host. Discovery alone is not delivery.
+Use all actual approved aliases in the event smoke test (for example `school schoolchannel family`). Expect 36 tools, denied unauthenticated access, successful event discovery and rejection of unauthorized subscription requests. Refresh the host's app metadata and create a separate subscription for each alias. Check `bale_event_status` and verify actual receipt in the host. Discovery alone is not delivery.
 
 ### Optional sources and image retrieval
 

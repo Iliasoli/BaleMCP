@@ -1,8 +1,10 @@
-# BaleMCP V2.6.0 — Deployment and operations (candidate)
+# BaleMCP V2.6.3 — Deployment and operations (candidate)
 
-[Project overview and all 50 tools](../README.md) · [V2.6 candidate](https://github.com/Iliasoli/BaleMCP/tree/v2.6-native) · [Queue and moderation](https://github.com/Iliasoli/BaleMCP/blob/v2.6-native/native/QUEUE-AND-MODERATION.md) · [Persian Guard](https://github.com/Iliasoli/BaleMCP/blob/v2.6-native/native/GUARD.fa.md)
+[Project overview and tool merger table](../README.md) · [V2.6 candidate](https://github.com/Iliasoli/BaleMCP/tree/v2.6-native) · [Queue and moderation](https://github.com/Iliasoli/BaleMCP/blob/v2.6-native/native/QUEUE-AND-MODERATION.md) · [Persian Guard](https://github.com/Iliasoli/BaleMCP/blob/v2.6-native/native/GUARD.fa.md)
 
 > Install the `v2.6-native` candidate branch and run tests before use. The previous stable source release is V2.5.0.
+
+V2.6.3 advertises 36 tools. See the [merger table](../README.md#v263--conservative-catalog-merger) for the new mode arguments; older examples use legacy names that remain callable. The HTTP smoke script checks the new catalog. Refresh host discovery after deployment.
 
 ## Installation
 
@@ -63,7 +65,7 @@ node http-smoke.mjs
 node events-smoke.mjs school
 ```
 
-Replace `school` with the actual approved aliases, including an optional channel or private sources. Expect 50 tools, denied unauthenticated access, successful event discovery and rejection of an unauthorized subscription.
+Replace `school` with the actual approved aliases, including an optional channel or private sources. Expect 36 tools, denied unauthenticated access, successful event discovery and rejection of an unauthorized subscription.
 
 ```bash
 tmux new-session -d -s balemcp-http-tunnel 'bash linux/run-http-tunnel.sh'

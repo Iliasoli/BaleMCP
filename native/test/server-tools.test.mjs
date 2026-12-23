@@ -43,18 +43,26 @@ test("stdio catalog and approval lifecycle with isolated state and simulated Bal
   args:["--import",preload,fileURLToPath(new URL("../server.mjs",import.meta.url))],
   env:{HOME:home,USERPROFILE:home}}));
  const {tools}=await client.listTools();
- assert.equal(new Set(tools.map(t=>t.name)).size,50);
+ assert.equal(new Set(tools.map(t=>t.name)).size,36);
+ assert.equal(tools.length,36);
+ for(const n of ["bale_read_messages","bale_members","bale_status","bale_queue_control","bale_message_swa","bale_connection_control","bale_message_analysis"])assert.ok(tools.some(t=>t.name===n));
+ for(const n of ["bale_read_recent","bale_event_status","bale_prepare_bulk_delete","bale_send_swa","bale_pause_queue"])assert.ok(!tools.some(t=>t.name===n));
  assert.ok(tools.some(t=>t.name==="bale_read_event_image"));
  const noImage=await client.callTool({name:"bale_read_event_image",arguments:{alias,eventId:"evt_"+"a".repeat(64)}});
  assert.equal(JSON.parse(noImage.content[0].text).error,"EVENT_IMAGES_NOT_ENABLED");
- assert.equal(tools.find(t=>t.name==="bale_prepare_bulk_delete").inputSchema.properties.intervalSeconds.minimum,5);
+ assert.equal(tools.find(t=>t.name==="bale_prepare_queue").inputSchema.properties.intervalSeconds.minimum,5);
  async function call(name,args={}){
   const result=await client.callTool({name:"bale_"+name,arguments:{alias,...args}});
   return JSON.parse(result.content[0].text);
  }
  const guide=await client.callTool({name:"bale_guard_help",arguments:{}});
  assert.match(JSON.parse(guide.content[0].text).help,/قفل گروه/);
- assert.equal((await call("write_status")).minIntervalSeconds,5);
+ assert.equal((await call("status",{mode:"writes"})).minIntervalSeconds,5);
+ assert.equal((await call("write_status")).minIntervalSeconds,5); // legacy compatibility
+ assert.equal((await call("read_messages",{mode:"recent",limit:51})).error,"INVALID_ARGUMENTS");
+ assert.equal((await call("members",{mode:"info"})).error,"INVALID_ARGUMENTS");
+ assert.equal((await call("queue_control",{mode:"resume",queueId:"a".repeat(36)})).error,"INVALID_ARGUMENTS");
+ assert.equal((await call("message_swa",{mode:"reply",text:"test",userCommand:"SWA test"})).error,"INVALID_ARGUMENTS");
  assert.equal((await call("write_status",{alias:"wrong"})).error,"GROUP_NOT_APPROVED");
  const source={messageRef:"20|2000",text:"سلام"};
  const mention=await call("prepare_mentions",source);
@@ -77,15 +85,15 @@ test("stdio catalog and approval lifecycle with isolated state and simulated Bal
  assert.equal((await call("discard_draft",{draftId:planned.draftId})).discarded,true);
  assert.equal(JSON.parse(readFileSync(state,"utf8")).journal.length,0);
  const bulk={messageRefs:["1|1001"],intervalSeconds:5,delaySeconds:120};
- const draft=await call("prepare_bulk_delete",bulk);
+ const draft=await call("prepare_queue",bulk);
  assert.equal(draft.target.deletionTargets[0].text,"test");
  const start={draftId:draft.draftId,approvedBatch:draft.action,confirm:true};
  assert.equal((await call("start_queue",{...start,approvedBatch:{...draft.action,delaySeconds:0}})).error,"DRAFT_MISMATCH_OR_EXPIRED");
  const key={queueId:(await call("start_queue",start)).queueId};
- assert.equal((await call("pause_queue",key)).status,"paused");
- assert.equal((await call("queue_plan",key)).remainingItems.length,1);
- assert.equal((await call("resume_queue",{...key,confirm:true})).status,"running");
- assert.equal((await call("cancel_queue",key)).status,"cancelled");
+ assert.equal((await call("queue_control",{...key,mode:"pause"})).status,"paused");
+ assert.equal((await call("queue_status",key)).remainingItems.length,1);
+ assert.equal((await call("queue_control",{...key,mode:"resume",confirm:true})).status,"running");
+ assert.equal((await call("queue_control",{...key,mode:"cancel"})).status,"cancelled");
  assert.equal((await call("start_queue",start)).error,"DRAFT_MISMATCH_OR_EXPIRED");
  const immediate=await call("prepare_bulk_delete",{...bulk,delaySeconds:0});
  await call("start_queue",{draftId:immediate.draftId,approvedBatch:immediate.action,confirm:true});

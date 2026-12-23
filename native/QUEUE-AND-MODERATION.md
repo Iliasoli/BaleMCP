@@ -90,3 +90,8 @@ Channel notifications are separately enrolled and read-only; none of the write o
 ## V2.6.2 — reviewed moderation repeats
 
 A fully verified member removal may be newly reviewed and approved if the same member later rejoins and is freshly verified present and non-admin. A verified edit may be newly reviewed if the current text has since changed. The 24-hour attempt journal still blocks legacy, unknown, partial, mismatched and other duplicate results; no retries of uncertain actions. Drafts are consumed only after reservation succeeds for these operations, so a pre-write cooldown does not discard an otherwise valid draft. The same draft cannot execute twice. Existing historical entries without a verified outcome remain blocked until their normal expiry. Host approval requirements, fresh permission checks and all pacing/cooldown protections are unchanged.
+
+
+## V2.6.3 catalog compatibility
+
+Use bale_prepare_queue with messageRefs and intervalSeconds for own-message deletion previews, or with batch for mixed plans. Use bale_queue_control with mode pause/resume/cancel, alias and queueId (confirm=true for resume). Use bale_queue_status with optional queueId for plan details. Use bale_status(mode=writes, alias=...) for local write diagnostics. Older names in this guide are legacy callable aliases. No approval or permission requirements changed.
