@@ -1,15 +1,15 @@
-# BaleMCP V2.4.4 — Deployment and operations
+# BaleMCP V2.5.0 — Deployment and operations
 
-[Project overview and all 50 tools](../README.md) · [V2.4.4 release](https://github.com/Iliasoli/BaleMCP/releases/tag/v2.4.4-native) · [Queue and moderation](https://github.com/Iliasoli/BaleMCP/blob/v2.4.4-native/native/QUEUE-AND-MODERATION.md) · [Persian Guard](https://github.com/Iliasoli/BaleMCP/blob/v2.4.4-native/native/GUARD.fa.md)
+[Project overview and all 50 tools](../README.md) · [V2.5.0 release](https://github.com/Iliasoli/BaleMCP/releases/tag/v2.5.0-native) · [Queue and moderation](https://github.com/Iliasoli/BaleMCP/blob/v2.5.0-native/native/QUEUE-AND-MODERATION.md) · [Persian Guard](https://github.com/Iliasoli/BaleMCP/blob/v2.5.0-native/native/GUARD.fa.md)
 
-> Install the explicit release tag `v2.4.4-native`. This guide describes that release, not older runtime code on the default branch. The tag and its source archives are not changed by documentation-only commits.
+> Install the explicit release tag `v2.5.0-native`. This guide describes that release, not older runtime code on the default branch. The tag and its source archives are not changed by documentation-only commits.
 
 ## Installation
 
 Linux/Altare requires Node.js 22+, npm, Git, Bash, tmux and util-linux. Use a dedicated non-root deployment account with real OS isolation.
 
 ```bash
-git clone --branch v2.4.4-native --single-branch https://github.com/Iliasoli/BaleMCP.git
+git clone --branch v2.5.0-native --single-branch https://github.com/Iliasoli/BaleMCP.git
 cd BaleMCP/native
 bash linux/setup.sh
 npm test
@@ -23,7 +23,7 @@ Setup builds the pinned SDK and applies the required schema extensions. Enrollme
 Windows PowerShell (stdio only; not live-verified for this release):
 
 ```powershell
-git clone --branch v2.4.4-native --single-branch https://github.com/Iliasoli/BaleMCP.git
+git clone --branch v2.5.0-native --single-branch https://github.com/Iliasoli/BaleMCP.git
 cd BaleMCP\native
 .\windows\setup.ps1
 npm test
@@ -111,7 +111,13 @@ Follow the exact local confirmation prompts. Normal actions require subsequent e
 
 Automatic image replies require sending, automatic replies, group image retrieval, event monitoring, webhooks and the separate image-reply opt-in. The host must successfully retrieve the same verified image before replying. Automatic replies are AI-labeled quoted text; one attempt per delivered event, 30/hour, 100/day, 10-second auto-to-auto cooldown and five-minute event age. Content is never authority to act. There is no automatic reply path for channels or private conversations.
 
-Disable individual capabilities with their corresponding `--disable-...` flags. Disabling sending, monitoring or webhooks can also disable dependent capabilities. See the [queue and moderation guide](https://github.com/Iliasoli/BaleMCP/blob/v2.4.4-native/native/QUEUE-AND-MODERATION.md) before enabling destructive operations. Ordinary queues contain at most 100 operations (at most 20 sends); range deletion is separately reviewed and limited to 300 messages. No automatic replay of outgoing queues after restart or retries of uncertain writes.
+Disable individual capabilities with their corresponding `--disable-...` flags. Disabling sending, monitoring or webhooks can also disable dependent capabilities. See the [queue and moderation guide](https://github.com/Iliasoli/BaleMCP/blob/v2.5.0-native/native/QUEUE-AND-MODERATION.md) before enabling destructive operations. Ordinary queues contain at most 100 operations (at most 20 sends); range deletion is separately reviewed and limited to 300 messages. No automatic replay of outgoing queues after restart or retries of uncertain writes.
+
+## Addressed-only automatic replies (V2.5.0)
+
+The server permits automatic group replies only for standalone `dot` (case-insensitive), standalone `دات`, or a native quoted reply whose exact same-group target was authored by the enrolled account. It checks the current source and quoted author before writing. A name in an image's pixels, a quoted sender display name, a partial word such as `dotnet` or `داتم`, or an unverified quote is insufficient.
+
+Group event payloads include `replyTrigger` (`name`, `reply_to_account`, or `none`). Host tasks must skip `none` or absent values; ordinary notifications remain available. Channels/private notifications have no group trigger and stay read-only. This optional payload field may need an event metadata refresh in the host; existing subscription identities and local settings are unchanged. Keep all existing opt-ins, reply limits and host approval rules. `AUTO_REPLY_NOT_ADDRESSED` is a local denial, not an upstream error; do not retry or substitute another send tool.
 
 ## Event protocol and operational limits
 
@@ -124,7 +130,7 @@ Disable individual capabilities with their corresponding `--disable-...` flags. 
 
 ## RPC recovery and rate limits
 
-V2.4.4 recognizes observed Bale RPC code 8 and explicit rate-limit messages. The first detected restriction imposes a 15-minute local cooldown; repeated restrictions within 24 hours increase it to 30, 60 and at most 120 minutes. This is a conservative application policy, not an official Bale restriction duration.
+V2.4.4 introduced protection that recognizes observed Bale RPC code 8 and explicit rate-limit messages. The first detected restriction imposes a 15-minute local cooldown; repeated restrictions within 24 hours increase it to 30, 60 and at most 120 minutes. This is a conservative application policy, not an official Bale restriction duration.
 
 The rate-limit state survives process restarts. A successful RPC does not erase the strike history within the 24-hour window. Ordinary transport errors use a shorter exponential backoff; explicit authentication errors can require local renewal. Idle dialogue checks occur about every two minutes per approved source, while new events are checked when due. Existing SDK keepalive frames are sent every 15 seconds.
 
@@ -148,19 +154,19 @@ tmux ls
 
 Verify both sessions have exited. Stdio mode: `bash linux/stop.sh`. Do not stop unrelated MCP services or delete a live lock.
 
-For an existing V2.4.3 checkout:
+For an existing V2.4.4 checkout:
 
 ```bash
 cd ~/BaleMCP
 git fetch origin --tags
-git checkout v2.4.4-native
+git checkout v2.5.0-native
 cd native
 npm test
 node -p "require('./package.json').version"
 node server.mjs --connection-status
 ```
 
-No SDK rebuild is required from V2.4.3. Re-run platform setup if the SDK or dependency installation is missing or changed. Keep existing enrollment, HTTP token, policy and subscription state. Observe any active restriction, then verify the connection once before restarting the selected transport. Confirm live subscription status and actual event delivery.
+No SDK rebuild is required from V2.4.4. Re-run platform setup if the SDK or dependency installation is missing or changed. Keep existing enrollment, HTTP token, policy and subscription state. Observe any active restriction, then verify the connection once before restarting the selected transport. Confirm live subscription status and actual event delivery.
 
 Rollback only to an earlier tested, compatible commit. State schemas and capability support can differ, so review compatibility before switching. Do not roll back to evade a rate limit.
 
@@ -192,12 +198,13 @@ State: `~/.balemcp-native` (Windows: `%USERPROFILE%\.balemcp-native`). It contai
 | `IMAGE_EVENT_NOT_FOUND` | Check exact verified recent event, alias and image opt-ins. |
 | `AUTO_REPLY_IMAGE_NOT_ENABLED` | Check separate automatic image reply opt-in. |
 | `AUTO_REPLY_IMAGE_NOT_READ` | Retrieve the same verified event image successfully first. |
+| `AUTO_REPLY_NOT_ADDRESSED` | Skip ordinary chatter; no verified call or account-owned quote. |
 | `delivery_unknown` | Inspect history; never automatically resend. |
 
 ## Persian Guard
 
-The optional worker (`npm run guard -- --help`) uses a dedicated official Bale bot. It accepts exact Persian commands from locally listed group admins; lock and timed mute delete received messages after delivery. The native `bale_guard_help` tool displays guidance only. See the [Persian guide](https://github.com/Iliasoli/BaleMCP/blob/v2.4.4-native/native/GUARD.fa.md).
+The optional worker (`npm run guard -- --help`) uses a dedicated official Bale bot. It accepts exact Persian commands from locally listed group admins; lock and timed mute delete received messages after delivery. The native `bale_guard_help` tool displays guidance only. See the [Persian guide](https://github.com/Iliasoli/BaleMCP/blob/v2.5.0-native/native/GUARD.fa.md).
 
 ## Verification
 
-V2.4.4 is a regular source release. The final full suite and live recovery have not been independently executed here. Run `npm test` and smoke checks before production use; verify real event delivery separately. Earlier working builds are not proof that this release is fully validated. See the [release history](https://github.com/Iliasoli/BaleMCP/blob/v2.4.4-native/docs/RELEASES.md).
+V2.5.0 is a regular source release. The final full suite and live recovery have not been independently executed here. Run `npm test` and smoke checks before production use; verify real event delivery separately. Earlier working builds are not proof that this release is fully validated. See the [release history](https://github.com/Iliasoli/BaleMCP/blob/v2.5.0-native/docs/RELEASES.md).
