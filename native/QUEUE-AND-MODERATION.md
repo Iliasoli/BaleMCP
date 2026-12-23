@@ -85,3 +85,8 @@ These are local controls. Bale can impose additional restrictions. [Bale's offic
 Malformed member IDs are skipped and counted in `invalidRecords`; valid pagination continues within existing bounds. Any skipped row prevents claiming complete coverage. Moderation still requires a verified owner permission and exact current non-admin target. `MEMBER_ROLE_UNVERIFIED` means the target's role is unknown; `MEMBER_NOT_VERIFIED` means the target was not observed. An acknowledged removal from a partial roster is not proof of removal. No invalid IDs are guessed or modified.
 
 Channel notifications are separately enrolled and read-only; none of the write or moderation procedures in this guide apply to a channel.
+
+
+## V2.6.2 — reviewed moderation repeats
+
+A fully verified member removal may be newly reviewed and approved if the same member later rejoins and is freshly verified present and non-admin. A verified edit may be newly reviewed if the current text has since changed. The 24-hour attempt journal still blocks legacy, unknown, partial, mismatched and other duplicate results; no retries of uncertain actions. Drafts are consumed only after reservation succeeds for these operations, so a pre-write cooldown does not discard an otherwise valid draft. The same draft cannot execute twice. Existing historical entries without a verified outcome remain blocked until their normal expiry. Host approval requirements, fresh permission checks and all pacing/cooldown protections are unchanged.
