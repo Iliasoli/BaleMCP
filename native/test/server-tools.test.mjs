@@ -63,6 +63,19 @@ test("stdio catalog and approval lifecycle with isolated state and simulated Bal
  assert.equal(mention.action.scope,"selected");
  assert.equal((await call("prepare_mentions",{...source,userIds:["21"]})).error,"AMBIGUOUS_MENTION_TARGET");
  assert.equal((await call("send_mentions",{draftId:mention.draftId,approvedAction:mention.action,confirm:true})).error,"MENTION_SOURCE_CHANGED");
+ const plain={items:[{kind:"send",text:"test queue"}],intervalSeconds:5};
+ const planned=await call("prepare_queue",{batch:plain});
+ assert.equal(planned.action.delaySeconds,0);
+ assert.equal(planned.approval.scope,"entire_exact_batch");
+ assert.equal(planned.approval.perItemApproval,false);
+ assert.equal((await call("start_queue",{draftId:planned.draftId,approvedBatch:{...plain,delaySeconds:1},confirm:true})).error,"DRAFT_MISMATCH_OR_EXPIRED");
+ // Use a delayed draft to test start without a live write.
+ const delayed=await call("prepare_queue",{batch:{...plain,delaySeconds:120}});
+ const delayStart=await call("start_queue",{draftId:delayed.draftId,approvedBatch:delayed.action,confirm:true});
+ assert.equal(delayStart.status,"running");
+ assert.equal((await call("cancel_queue",{queueId:delayStart.queueId})).status,"cancelled");
+ assert.equal((await call("discard_draft",{draftId:planned.draftId})).discarded,true);
+ assert.equal(JSON.parse(readFileSync(state,"utf8")).journal.length,0);
  const bulk={messageRefs:["1|1001"],intervalSeconds:5,delaySeconds:120};
  const draft=await call("prepare_bulk_delete",bulk);
  assert.equal(draft.target.deletionTargets[0].text,"test");

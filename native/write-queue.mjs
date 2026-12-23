@@ -17,7 +17,7 @@ export function canonicalBatch(input,minSeconds=QUEUE_MIN_SECONDS){
   if(x?.kind==="delete"){requireThat(exact(x,["kind","messageRef"])&&typeof x.messageRef==="string","INVALID_QUEUE_ITEM");const p=parseRef(x.messageRef),messageRef=p.rid+"|"+p.date;requireThat(!deletes.has(messageRef),"DUPLICATE_DELETE_TARGET");deletes.add(messageRef);return {kind:"delete",messageRef};}
   requireThat(false,"INVALID_QUEUE_ITEM");
  });
- return {items,intervalSeconds:input.intervalSeconds,...(delayed?{delaySeconds:delay}:{})};
+ return {items,intervalSeconds:input.intervalSeconds,delaySeconds:delay};
 }
 export function queueDueAt(journal,backoffUntil,now,intervalMs=MANUAL_COOLDOWN_MS,minMs=MANUAL_COOLDOWN_MS){
  const last=journal.reduce((m,x)=>Number.isSafeInteger(x.at)?Math.max(m,x.at):m,0);

@@ -26,3 +26,8 @@ test("local cooldown denial delays safely and acknowledged own delete progresses
  const tick=()=>q.tick({enabled:true,journal:[],backoffUntil:0,run:async()=>{if(++calls===1)throw Object.assign(Error(),{code:"WRITE_RATE_LIMIT"});return {status:"delete_acknowledged",messageRef:"1|1000",verification:"not_observed_in_bounded_history"};}});
  await tick();assert.equal(q.status().attempted,0);now+=29999;await tick();assert.equal(calls,1);now++;await tick();assert.equal(q.status().completed,1);assert.equal(queueDueAt([{at:100000}],0,110000,60000),160000);
 });
+
+test("omitted delay and explicit zero have identical canonical approval payloads",()=>{
+ const plan=batch([send("a")]);assert.deepEqual(canonicalBatch(plan),canonicalBatch({...plan,delaySeconds:0}));assert.equal(canonicalBatch(plan).delaySeconds,0);
+ assert.notDeepEqual(canonicalBatch(plan),canonicalBatch({...plan,delaySeconds:1}));assert.throws(()=>canonicalBatch({...plan,delaySeconds:null}));
+});
