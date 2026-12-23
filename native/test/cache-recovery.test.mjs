@@ -83,12 +83,13 @@ test("startup delay and failed access do not cause repeated monitor probes",asyn
 test("busy group invalidation preserves channel membership, shared dialogs and sender names; other peers preserve group history",async()=>{
  const f=fixture(),g=await f.b.group("school",{cached:true});
  await f.b.channel("news",{cached:true});await f.b.cachedHistory(g,1,date+1);
- const scan=f.b.dialogScan,channelUntil=f.b.channelVerifiedUntil;
+ const scan=f.b.dialogScan,channelUntil=f.b.channelVerifiedUntil.get("200");
+ assert.ok(channelUntil>date);
  assert.equal(f.b.connectionStatus().cache.senderNames.entries,1);
  for(let i=0;i<50;i++){f.push(2,200);f.push(1,100);f.push(2,999);}
  assert.equal((await f.b.cachedHistory(g,1,date+1)).cache.source,"memory");
  for(let i=0;i<50;i++)f.push(2,100);
- assert.equal(f.b.dialogScan,scan);assert.equal(f.b.channelVerifiedUntil,channelUntil);
+ assert.equal(f.b.dialogScan,scan);assert.equal(f.b.channelVerifiedUntil.get("200"),channelUntil);
  assert.equal(f.b.connectionStatus().cache.senderNames.entries,1);
  assert.equal(f.b.connectionStatus().cache.groupRows.entries,0);
  assert.equal(f.b.connectionStatus().cache.historySnapshots.entries,0);
@@ -98,7 +99,7 @@ test("busy group invalidation preserves channel membership, shared dialogs and s
  assert.equal((await f.b.cachedHistory(g,1,date+1)).cache.source,"live");
  // Unknown update types fail closed; they could signal a membership change.
  f.b.ws.emit("update",{update:{composed_update:{}}});
- assert.equal(f.b.dialogScan,null);assert.equal(f.b.channelVerifiedUntil,0);
+ assert.equal(f.b.dialogScan,null);assert.equal(f.b.channelVerifiedUntil.size,0);
  assert.equal(f.b.connectionStatus().cache.historySnapshots.entries,0);
 });
 test("concurrent RPCs share one paced rolling budget across all callers",async()=>{
@@ -140,4 +141,21 @@ test("event exact-target history misses skip unrelated sender resolution; matchi
  await assert.rejects(f.b.cachedTarget(g,"999|"+date),/MESSAGE_NOT_FOUND_IN_GROUP/);assert.deepEqual(asked,[]);
  const found=await f.b.cachedTarget(g,"5|"+date);assert.equal(found.names.get("20"),"Target");assert.deepEqual(asked,[[20]]);
  const other=await f.b.cachedTarget(g,"6|"+(date-1));assert.equal(other.names.get("21"),"Other");assert.deepEqual(asked,[[20],[21]]);
+});
+
+test("each approved channel needs independent membership verification and unknown updates revoke all cached verification",async()=>{
+ const f=fixture();
+ f.b.policy={owner,alias:"school",groupId:"100",channels:[{id:"200",alias:"news",events:true},{id:"300",alias:"sports",events:false}]};
+ const rpcCalls=[];
+ f.b.rpc=async(_s,method,_q,_r,payload)=>{
+  rpcCalls.push([method,payload?.peer?.group_id]);
+  if(method==="LoadDialogs")return {dialogs:[100,200,300].map((id,i)=>({peer:{type:2,id},ex_info:{ex_peer_type:i===0?2:3},sort_date:date-i})),group_peers:[100,200,300].map(group_id=>({group_id,access_hash:"7"}))};
+  if(method==="GetFullGroup")return {full_group:{id:payload.peer.group_id,is_member:{value:true}}};
+  throw Error("unexpected RPC "+method);
+ };
+ await f.b.channel("news",{cached:true});assert.equal(f.b.channelVerifiedUntil.has("300"),false);
+ await f.b.channel("sports",{cached:true});await f.b.channel("news",{cached:true});await f.b.channel("sports",{cached:true});
+ assert.deepEqual(rpcCalls.filter(x=>x[0]==="GetFullGroup").map(x=>x[1]),[200,300]);
+ assert.equal(f.b.channelVerifiedUntil.size,2);
+ f.b.invalidateUpdate({update:{composed_update:{}}});assert.equal(f.b.channelVerifiedUntil.size,0);
 });
