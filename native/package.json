@@ -10,7 +10,14 @@
     "setup": "node setup.mjs",
     "start": "node server.mjs",
     "guard": "node guard/run.mjs",
-    "test": "node --test"
+    "test": "node --test",
+    "statement": "node statement/start.mjs",
+    "statement:setup": "node statement/start.mjs setup",
+    "statement:login": "node statement/start.mjs login",
+    "statement:console": "node statement/start.mjs console",
+    "statement:gui": "node statement/start.mjs gui",
+    "statement:codex": "node statement/start.mjs codex",
+    "statement:custom": "node statement/start.mjs custom"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2"

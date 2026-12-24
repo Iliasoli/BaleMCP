@@ -1,3 +1,7 @@
+# BaleMCP — V1 Statement
+
+See [Statement setup, Codex, custom API and operator dashboard](native/statement/README.md). Based on the V2.6.9 native backend; existing capabilities remain intact.
+
 <div align="center">
 
 <img src="docs/assets/hero.svg" alt="BaleMCP V2.6.3 Native — 36 advertised MCP tools, browserless messaging and persistent RPC recovery" width="100%">
