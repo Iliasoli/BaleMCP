@@ -33,6 +33,8 @@ import {SafeError,requireThat,id,MAX_PRIVATE,requireOwner,textValue,swaCommand,a
 // The tunnel's key is not needed by the MCP child. Never output credentials.
 delete process.env.CONTROL_PLANE_API_KEY;
 delete process.env.OPENAI_API_KEY;
+delete process.env.STATEMENT_API_KEY;
+delete process.env.CODEX_API_KEY;
 delete process.env.BALE_VERIFY_PROTO;
 if(process.platform!=="win32")process.umask(0o077);
 const say=s=>process.stderr.write(String(s)+"\n");
@@ -200,10 +202,10 @@ async function relogin(){
 async function configure(){
  load();backend=instance(state.session,state.policy);
  if(cli==="--statement-setup"){
-  const next=await statementWizard({policy:state.policy,ask:question,print:say,validHost,verifyGroup:()=>backend.group(state.policy.alias),verifyChannel:alias=>backend.channel(alias)});
+  const next=await statementWizard({policy:state.policy,ask:question,print:say,validHost,verifyGroup:()=>backend.group(state.policy.alias),verifyChannel:alias=>backend.channel(alias),listChannels:()=>backend.channels(),verifyNewChannel:g=>backend.verifyChannel(g),listPrivate:()=>backend.privateDialogs(),maxChannels:MAX_CHANNELS,maxPrivate:MAX_PRIVATE});
   if(!next){say("Statement setup canceled; permissions unchanged.");process.exitCode=1;return;}
   if(next.eventCallbackHost!==state.policy.eventCallbackHost||!next.eventMonitor)state.eventSubscriptions=[];
-  else state.eventSubscriptions=(state.eventSubscriptions??[]).filter(s=>!state.policy.channels.some(c=>c.alias===s.alias)||next.channels.some(c=>c.alias===s.alias&&c.events));
+  else state.eventSubscriptions=(state.eventSubscriptions??[]).filter(s=>s.alias===next.alias||next.channels.some(c=>c.alias===s.alias&&c.events)||next.privateChats.some(p=>p.alias===s.alias));
   state.policy=next;save();
   const marker=join(dir,"statement-configured");if(!existsSync(marker))writeFileSync(marker,"1\n",{flag:"wx",mode:0o600});
   say("Statement permissions saved. Channel access remains read-only. No messages sent.");return;
