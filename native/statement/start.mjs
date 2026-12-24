@@ -11,7 +11,7 @@ const mode=process.argv[2]??"menu";
 function run(cmd,args,env=process.env){const p=spawnSync(cmd,args,{stdio:"inherit",cwd:root,env,shell:false});if(p.error)throw Error("COMMAND_UNAVAILABLE: "+cmd);return p.status??1;}
 function setup(){return run(process.execPath,[native,"--statement-setup"]);}
 function home(kind){const d=join(homedir(),".statement-codex-"+kind);mkdirSync(d,{recursive:true,mode:0o700});const st=lstatSync(d);if(!st.isDirectory()||st.isSymbolicLink()||(process.getuid&&st.uid!==process.getuid()))throw Error("UNSAFE_CODEX_HOME");if(process.platform!=="win32")chmodSync(d,0o700);return d;}
-function codex(kind){
+async function codex(kind){
  const env={...process.env,CODEX_HOME:home(kind)};
  delete env.OPENAI_API_KEY;delete env.CODEX_API_KEY;delete env.STATEMENT_API_KEY;
  const config=["-c","mcp_servers.bale_statement.command="+JSON.stringify(process.execPath),"-c","mcp_servers.bale_statement.args="+JSON.stringify([native,"--statement-readonly"]),"--sandbox","read-only","--ask-for-approval","on-request"];
@@ -25,6 +25,12 @@ function codex(kind){
  }else{
   if(run("codex",["login","status"],env)!==0&&run("codex",["login","--device-auth"],env)!==0)return 1;
  }
+ if(!stdin.isTTY||!stdout.isTTY)throw Error("INTERACTIVE_TERMINAL_REQUIRED");
+ const rl=createInterface({input:stdin,output:stdout});
+ try{
+  stdout.write("\nThe selected AI provider may receive approved Bale group/channel content. Do not share participant data without permission. Codex has a read-only Bale tool catalog; use the operator console for writes.\n");
+  if((await rl.question("Type SHARE to permit this session, or Enter to cancel: "))!=="SHARE")return 1;
+ }finally{rl.close();}
  return run("codex",config,env);
 }
 async function main(){

@@ -4,7 +4,7 @@ import {readFileSync} from "node:fs";
 import {localClient,needsReview} from "./client.mjs";
 const PORT=18083;
 const page=readFileSync(new URL("./dashboard.html",import.meta.url),"utf8");
-const equal=(a,b)=>typeof a==="string"&&a.length===b.length&&timingSafeEqual(Buffer.from(a),Buffer.from(b));
+const equal=(a,b)=>typeof a==="string"&&Buffer.byteLength(a)===Buffer.byteLength(b)&&timingSafeEqual(Buffer.from(a),Buffer.from(b));
 async function body(req){const chunks=[];let n=0;for await(const c of req){n+=c.length;if(n>65536)throw Error("BODY_LIMIT");chunks.push(c);}return JSON.parse(Buffer.concat(chunks).toString("utf8"));}
 export async function gui(){
  const session=await localClient(),token=randomBytes(32).toString("hex");
